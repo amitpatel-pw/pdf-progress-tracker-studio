@@ -1,0 +1,3231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Progress Tracker Booklet Studio — Print-Ready PDF Builder</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Merriweather:wght@400;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Poppins:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --ui-font: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: var(--ui-font);
+      background: #f1f5f9;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Booklet Sheet Preview Styling */
+    .preview-canvas {
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .sheet-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 24px;
+      padding: 24px 16px 64px;
+    }
+    .sheet-spread-row {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 4px;
+      flex-wrap: nowrap;
+    }
+    .booklet-page {
+      background: #ffffff;
+      box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.16), 0 4px 10px -4px rgba(15, 23, 42, 0.08);
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+      transform-origin: top center;
+      color: #1e293b;
+    }
+    .gutter-guide {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(59, 130, 246, 0.08),
+        rgba(59, 130, 246, 0.08) 4px,
+        rgba(59, 130, 246, 0.02) 4px,
+        rgba(59, 130, 246, 0.02) 8px
+      );
+      border-color: rgba(59, 130, 246, 0.35);
+      z-index: 20;
+    }
+    .page-badge-label {
+      position: absolute;
+      top: -22px;
+      left: 0;
+      font-size: 11px;
+      font-weight: 600;
+      color: #64748b;
+      letter-spacing: 0.02em;
+    }
+    /* Table crisp styling inside booklet */
+    .tracker-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+    }
+    .tracker-table th, .tracker-table td {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chk-box {
+      display: inline-block;
+      border: 1.2px solid #334155;
+      background: #ffffff;
+      vertical-align: middle;
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast-item {
+      pointer-events: auto;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+      color: #fff;
+      background: #0f172a;
+      box-shadow: 0 10px 25px rgba(15, 23, 42, 0.25);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      animation: toastIn 0.2s ease-out;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Print Mode — Exact Booklet Output */
+    @media print {
+      @page {
+        margin: 0;
+      }
+      body {
+        background: #fff !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #print-root {
+        display: block !important;
+      }
+      .print-page-break {
+        page-break-after: always;
+        break-after: page;
+        box-shadow: none !important;
+        margin: 0 !important;
+      }
+      .print-page-break:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+      .gutter-guide {
+        display: none !important;
+      }
+    }
+    #print-root {
+      display: none;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- TOP HEADER -->
+  <header class="no-print h-14 bg-white border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-30">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-extrabold text-sm shrink-0">PT</div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">Progress Tracker Booklet Studio</h1>
+          <span id="header-page-pill" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            8 Pages
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button id="btn-export-json" type="button" title="Save Project JSON" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+        <i data-lucide="save" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Save</span>
+      </button>
+      <button id="btn-import-json" type="button" title="Load Project JSON" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition">
+        <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+        <span class="hidden sm:inline">Load</span>
+      </button>
+      <input id="input-import-json" type="file" accept=".json" class="hidden" />
+      <button id="btn-print-pdf" type="button" class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition">
+        <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline">Print PDF</span>
+      </button>
+      <button id="btn-download-pdf" type="button" class="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition">
+        <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <span>Download PDF</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MOBILE VIEW SWITCHER -->
+  <div class="no-print lg:hidden bg-white border-b border-slate-200 px-3 py-1.5 flex gap-2 shrink-0">
+    <button id="mobile-tab-editor" type="button" class="flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-900 text-white">Editor</button>
+    <button id="mobile-tab-preview" type="button" class="flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700">Live Booklet Preview</button>
+  </div>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="no-print flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- LEFT SIDEBAR: EDITOR -->
+    <aside id="editor-pane" class="w-full lg:w-[440px] xl:w-[470px] bg-white border-r border-slate-200 flex flex-col shrink-0 min-h-0">
+      <!-- Editor Tabs -->
+      <nav class="grid grid-cols-5 border-b border-slate-200 bg-slate-50/70 shrink-0 text-[11px] font-semibold">
+        <button data-tab="subjects" type="button" class="editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-indigo-600 text-indigo-700 bg-white">
+          <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+          <span>Subjects</span>
+        </button>
+        <button data-tab="columns" type="button" class="editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="check-square" class="w-3.5 h-3.5"></i>
+          <span>Products</span>
+        </button>
+        <button data-tab="cover" type="button" class="editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="layout-template" class="w-3.5 h-3.5"></i>
+          <span>Cover/Promo</span>
+        </button>
+        <button data-tab="layout" type="button" class="editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i>
+          <span>Pages/Print</span>
+        </button>
+        <button data-tab="style" type="button" class="editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-transparent text-slate-500 hover:text-slate-800">
+          <i data-lucide="palette" class="w-3.5 h-3.5"></i>
+          <span>Style</span>
+        </button>
+      </nav>
+
+      <!-- Tab Content Container -->
+      <div id="tab-content" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+    </aside>
+
+    <!-- RIGHT PANE: LIVE BOOKLET PREVIEW -->
+    <main id="preview-pane" class="hidden lg:flex flex-1 flex-col min-w-0 min-h-0 preview-canvas">
+      <!-- Preview Toolbar -->
+      <div class="h-11 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-4 flex items-center justify-between gap-2 shrink-0 text-xs">
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-lg bg-slate-100 p-0.5">
+            <button id="view-single" type="button" class="px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm">Single</button>
+            <button id="view-spread" type="button" class="px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900">Booklet Spread</button>
+          </div>
+          <label class="hidden sm:inline-flex items-center gap-1.5 text-slate-600 cursor-pointer select-none ml-1">
+            <input id="toggle-guides" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+            <span>Binding Guides</span>
+          </label>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <span id="preview-feasibility-badge" class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-700"></span>
+          <div class="flex items-center gap-1 bg-slate-100 rounded-lg px-1.5 py-0.5">
+            <button id="zoom-out" type="button" class="p-1 hover:bg-white rounded" title="Zoom Out"><i data-lucide="minus" class="w-3 h-3"></i></button>
+            <span id="zoom-label" class="w-10 text-center font-semibold text-slate-700">75%</span>
+            <button id="zoom-in" type="button" class="p-1 hover:bg-white rounded" title="Zoom In"><i data-lucide="plus" class="w-3 h-3"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Scrollable Booklet Canvas -->
+      <div id="preview-scroll" class="flex-1 overflow-auto">
+        <div id="preview-pages-container" class="sheet-wrapper"></div>
+      </div>
+    </main>
+  </div>
+
+  <!-- PRINT ROOT (Used by window.print) -->
+  <div id="print-root"></div>
+
+  <!-- TOASTS -->
+  <div id="toast-container"></div>
+
+  <!-- MODAL FOR CONFIRM / EXCEL HELP -->
+  <div id="modal-overlay" class="no-print fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="modal-title" class="text-base font-bold text-slate-900">Confirm</h3>
+        <button id="modal-close" type="button" class="p-1 text-slate-400 hover:text-slate-700 rounded-lg"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p id="modal-body" class="text-sm text-slate-600"></p>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="modal-cancel" type="button" class="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg">Cancel</button>
+        <button id="modal-confirm" type="button" class="px-3.5 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CONSTANTS & DEFAULT DATA (Grounded in SAFAR 5.0 Structure)
+      // ============================================================
+      const PAPER_SIZES = {
+        A4: { label: 'A4 (210 × 297 mm)', w: 210, h: 297 },
+        B5: { label: 'B5 Booklet (176 × 250 mm)', w: 176, h: 250 },
+        A5: { label: 'A5 Pocket (148 × 210 mm)', w: 148, h: 210 }
+      };
+
+      const COLOR_THEMES = [
+        { id: 'safar-navy', name: 'SAFAR Navy', primary: '#132043', accent: '#2563eb', tint: '#eff4ff', border: '#cbd5e1', coverBg: '#0f1b3d' },
+        { id: 'royal-indigo', name: 'Royal Indigo', primary: '#1e1b4b', accent: '#4f46e5', tint: '#eef2ff', border: '#c7d2fe', coverBg: '#1e1b4b' },
+        { id: 'emerald-acad', name: 'Emerald Academy', primary: '#064e3b', accent: '#059669', tint: '#ecfdf5', border: '#a7f3d0', coverBg: '#064e3b' },
+        { id: 'crimson-pro', name: 'Crimson Classic', primary: '#450a0a', accent: '#dc2626', tint: '#fef2f2', border: '#fecaca', coverBg: '#450a0a' },
+        { id: 'slate-min', name: 'Charcoal Minimal', primary: '#0f172a', accent: '#334155', tint: '#f8fafc', border: '#cbd5e1', coverBg: '#0f172a' },
+        { id: 'teal-modern', name: 'Ocean Teal', primary: '#134e4a', accent: '#0d9488', tint: '#f0fdfa', border: '#99f6e4', coverBg: '#115e59' }
+      ];
+
+      const FONT_OPTIONS = [
+        { id: 'Inter', label: 'Inter (Clean Modern)', css: "'Inter', sans-serif", pdfFont: 'helvetica' },
+        { id: 'Poppins', label: 'Poppins (Geometric)', css: "'Poppins', sans-serif", pdfFont: 'helvetica' },
+        { id: 'Roboto', label: 'Roboto (Compact Print)', css: "'Roboto', sans-serif", pdfFont: 'helvetica' },
+        { id: 'Plus Jakarta Sans', label: 'Plus Jakarta Sans', css: "'Plus Jakarta Sans', sans-serif", pdfFont: 'helvetica' },
+        { id: 'Merriweather', label: 'Merriweather (Serif Classic)', css: "'Merriweather', serif", pdfFont: 'times' }
+      ];
+
+      function getDefaultColumns() {
+        return [
+          { id: 'col_live', label: 'Live / Video', enabled: true, isDefault: true },
+          { id: 'col_notes', label: 'Notes / PDF', enabled: true, isDefault: true },
+          { id: 'col_dpp', label: 'DPP', enabled: true, isDefault: true },
+          { id: 'col_inf', label: 'Infinite Practice', enabled: true, isDefault: true },
+          { id: 'col_ctest', label: 'Chapter Test', enabled: true, isDefault: true },
+          { id: 'col_tanal', label: 'Test Analysis', enabled: true, isDefault: true },
+          { id: 'col_mind', label: 'Mind Map/ Notes', enabled: true, isDefault: true },
+          { id: 'col_rev', label: 'Final Rev.', enabled: true, isDefault: true }
+        ];
+      }
+
+      function makeLectures(chapter, topic, count, prefix) {
+        const list = [];
+        for (let i = 1; i <= count; i++) {
+          list.push({
+            id: 'r_' + Math.random().toString(36).slice(2, 9),
+            chapter: chapter,
+            topic: topic || '',
+            subtopic: count === 1 ? (prefix || chapter) : `${prefix || chapter} - ${i}`
+          });
+        }
+        return list;
+      }
+
+      function getDefaultState() {
+        return {
+          activeTab: 'subjects',
+          activeSubjectIdx: 0,
+          viewMode: 'single', // 'single' | 'spread'
+          zoom: 75,
+          showGuides: true,
+          hierarchyLevel: 2, // 2 = Chapter + Sub-Topic, 3 = Chapter + Topic + Sub-Topic
+          footerLeftText: 'SAFAR 5.0 SSC CGL | CHSL Foundation 2027 — Progress Tracker',
+          showPageNumbers: true,
+          columns: getDefaultColumns(),
+          style: {
+            themeId: 'safar-navy',
+            primary: '#132043',
+            accent: '#2563eb',
+            tint: '#eff4ff',
+            border: '#cbd5e1',
+            coverBg: '#0f1b3d',
+            fontFamily: 'Inter',
+            checkboxStyle: 'square' // 'square' | 'rounded' | 'circle'
+          },
+          layout: {
+            paperSize: 'A4',
+            marginInner: 16,
+            marginOuter: 10,
+            marginTop: 10,
+            marginBottom: 11,
+            mirrorMargins: true,
+            fitMode: 'auto', // 'auto' | 'target'
+            targetPages: 12,
+            subjectPageBreak: true,
+            padToMultipleOf4: false
+          },
+          cover: {
+            enabled: true,
+            template: 'classic-dark', // 'classic-dark' | 'clean-light' | 'split-accent' | 'custom-image'
+            customCoverImage: '',
+            logoMode: 'text', // 'text' | 'image' | 'none'
+            logoText: 'PW',
+            logoImage: '',
+            titleLine1: 'PROGRESS',
+            titleLine2: 'TRACKER',
+            batchPill: 'SAFAR 5.0',
+            subtitle: 'SSC CGL | CHSL FOUNDATION 2027',
+            tagline: 'One Tick Closer to Your Dream Government Job',
+            autoStats: true,
+            stats: [
+              { value: '11', label: 'SUBJECT SHEETS' },
+              { value: '668', label: 'SUB-TOPICS / LECTURES' },
+              { value: '1,000', label: 'CGL + CHSL TESTS' },
+              { value: 'INFINITY', label: 'FEATURES INCLUDED' }
+            ],
+            showProfileCard: true,
+            profileTitle: 'STUDENT PROGRESS PROFILE',
+            profileFields: ['Name:', 'Target Exam:', 'Batch Start Date:', 'Target Score:']
+          },
+          promo: {
+            placement: 'none', // 'none' | 'cover' | 'back' | 'both'
+            mode: 'card', // 'card' | 'image'
+            imageData: '',
+            badge: 'SPECIAL BATCH OFFER',
+            headline: 'Upgrade to Infinity Pro & Unlock All Test Series',
+            subtext: 'Get Khajana Recorded Lectures, Infinite Practice, Mind Maps & 1-on-1 Mentorship.',
+            ctaText: 'Scan QR or Visit App • Code: SAFAR2027'
+          },
+          extras: {
+            includeTestSeries: true,
+            testTitle: 'TEST SERIES PROGRESS TRACKER',
+            testSubtitle: '1,000 TOTAL TESTS WITH SECTIONAL TIMER & SOLUTIONS',
+            testMeta: 'SSC CGL: 500 Tests  |  SSC CHSL: 500 Tests  |  Track Every Attempt & Analysis',
+            testRows: [
+              { category: 'Full Mock Tests', col1: '133 Tests', prog1: '______ / 133', col2: '60 Tests', prog2: '______ / 60' },
+              { category: 'Exam-Based Practice Papers', col1: '—', prog1: '—', col2: '65 Papers', prog2: '______ / 65' },
+              { category: 'Chapter Tests', col1: '245 Tests', prog1: '______ / 245', col2: '253 Tests', prog2: '______ / 253' },
+              { category: 'Sectional Tests', col1: '112 Tests', prog1: '______ / 112', col2: '112 Tests', prog2: '______ / 112' },
+              { category: 'Mini Mocks', col1: '10 Tests', prog1: '______ / 10', col2: '10 Tests', prog2: '______ / 10' },
+              { category: 'TOTAL TESTS', col1: '500 Tests', prog1: '______ / 500', col2: '500 Tests', prog2: '______ / 500', isTotal: true }
+            ],
+            mockLogRows: 16,
+            includeResources: true,
+            resTitle: 'MAGAZINES & INFINITY PROGRESS TRACKER',
+            resSubtitle: 'EXTRA RESOURCES, MENTORSHIP & SPECIAL FEATURES TRACKER',
+            resMeta: 'Weekly Current Affairs (Every Saturday)  |  View-Only Notes/Mind Maps/E-Books',
+            freeBooks: ['Formula Book (Maths)', 'Trick Book (Shortcuts & Methods)', 'One Word Substitution (OWS) Book'],
+            infinityFeatures: [
+              { name: 'Infinite Practice', note: 'Extra topic-wise practice on App' },
+              { name: 'Khajana', note: 'Recorded lectures by top faculty' },
+              { name: 'SSC + Railway Test Pass', note: 'Cross-exam mock test practice' },
+              { name: 'Mind Maps & E-Books', note: 'Quick revision visual notes' }
+            ],
+            mentorshipRows: 10
+          },
+          subjects: [
+            {
+              id: 'sub_math',
+              name: 'MATHEMATICS',
+              tagline: 'ONE TICK CLOSER TO YOUR DREAM GOVERNMENT JOB',
+              faculty: 'Ravinder Sir',
+              timing: '12:00 PM - 1:00 PM',
+              bookFooterEnabled: true,
+              bookFooterText: 'FREE FORMULA & TRICK BOOK (English Only):',
+              rows: [
+                ...makeLectures('Introduction', 'Orientation', 1, 'Introduction'),
+                ...makeLectures('Number System', 'Arithmetic', 8, 'Number System'),
+                ...makeLectures('Simplification', 'Arithmetic', 3, 'Simplification'),
+                ...makeLectures('HCF & LCM', 'Arithmetic', 2, 'HCF & LCM'),
+                ...makeLectures('Ratio and Proportion', 'Arithmetic', 8, 'Ratio and Proportion'),
+                ...makeLectures('Partnership', 'Arithmetic', 2, 'Partnership'),
+                ...makeLectures('Ages', 'Arithmetic', 2, 'Age'),
+                ...makeLectures('Algebra', 'Advance Maths', 10, 'Algebra'),
+                ...makeLectures('Trigonometry', 'Advance Maths', 8, 'Trigonometry'),
+                ...makeLectures('Geometry', 'Advance Maths', 10, 'Geometry'),
+                ...makeLectures('Mensuration', 'Advance Maths', 8, 'Mensuration'),
+                ...makeLectures('Percentage', 'Arithmetic', 6, 'Percentage'),
+                ...makeLectures('Profit and Loss', 'Arithmetic', 6, 'Profit and Loss')
+              ]
+            },
+            {
+              id: 'sub_eng',
+              name: 'ENGLISH',
+              tagline: 'ONE TICK CLOSER TO YOUR DREAM GOVERNMENT JOB',
+              faculty: 'Bhragu Kulshrestha Sir',
+              timing: '10:00 AM - 11:00 AM',
+              bookFooterEnabled: true,
+              bookFooterText: 'FREE ONE WORD SUBSTITUTION BOOK (English Only):',
+              rows: [
+                ...makeLectures('Introduction', 'Grammar Basics', 1, 'Introduction'),
+                ...makeLectures('Parts of Speech', 'Grammar Basics', 1, 'Parts of Speech'),
+                ...makeLectures('Noun', 'Grammar', 6, 'Noun'),
+                ...makeLectures('Pronoun', 'Grammar', 4, 'Pronoun'),
+                ...makeLectures('Adjective', 'Grammar', 4, 'Adjective'),
+                ...makeLectures('Tense', 'Grammar', 4, 'Tense'),
+                ...makeLectures('Voice & Narration', 'Grammar', 6, 'Voice & Narration'),
+                ...makeLectures('Preposition', 'Grammar', 4, 'Preposition'),
+                ...makeLectures('Synonyms & Antonyms', 'Vocabulary', 4, 'Synonyms & Antonyms'),
+                ...makeLectures('Idioms and Phrases', 'Vocabulary', 3, 'Idioms'),
+                ...makeLectures('One Word Substitutions', 'Vocabulary', 3, 'OWS')
+              ]
+            },
+            {
+              id: 'sub_reas',
+              name: 'REASONING',
+              tagline: 'ONE TICK CLOSER TO YOUR DREAM GOVERNMENT JOB',
+              faculty: 'Jitin Sagar Sir',
+              timing: '6:00 PM - 7:00 PM',
+              bookFooterEnabled: false,
+              bookFooterText: '',
+              rows: [
+                ...makeLectures('Introduction', 'Basics', 1, 'Introduction'),
+                ...makeLectures('Blood Relation', 'Verbal', 4, 'Blood Relation'),
+                ...makeLectures('Clock & Calendar', 'Verbal', 6, 'Clock & Calendar'),
+                ...makeLectures('Coding Decoding', 'Verbal', 3, 'Coding Decoding'),
+                ...makeLectures('Number Series', 'Verbal', 3, 'Number Series'),
+                ...makeLectures('Syllogism', 'Logical', 4, 'Syllogism'),
+                ...makeLectures('Seating Arrangement', 'Puzzle', 4, 'Seating Arrangement'),
+                ...makeLectures('Dice & Cube', 'Non-Verbal', 4, 'Dice & Cube')
+              ]
+            },
+            {
+              id: 'sub_hist',
+              name: 'HISTORY',
+              tagline: 'ONE TICK CLOSER TO YOUR DREAM GOVERNMENT JOB',
+              faculty: 'Aditya Kushwaha Sir',
+              timing: '11:00 AM - 12:00 PM',
+              bookFooterEnabled: false,
+              bookFooterText: '',
+              rows: [
+                ...makeLectures('Indus Valley Civilization', 'Ancient History', 2, 'Indus Valley Civilization'),
+                ...makeLectures('Vedic Culture', 'Ancient History', 3, 'Vedic Culture'),
+                ...makeLectures('Jainism & Buddhism', 'Ancient History', 4, 'Jainism & Buddhism'),
+                ...makeLectures('Mauryan & Gupta Era', 'Ancient History', 4, 'Mauryan & Gupta Era'),
+                ...makeLectures('Delhi Sultanate', 'Medieval History', 5, 'Delhi Sultanate'),
+                ...makeLectures('Mughal Empire', 'Medieval History', 5, 'Mughal Empire'),
+                ...makeLectures('Revolt of 1857', 'Modern History', 2, 'Revolt of 1857'),
+                ...makeLectures('National Movement', 'Modern History', 4, 'National Movement')
+              ]
+            }
+          ]
+        };
+      }
+
+      // Load saved state safely
+      let state = getDefaultState();
+      try {
+        const saved = localStorage.getItem('pt_booklet_studio_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && Array.isArray(parsed.subjects) && Array.isArray(parsed.columns)) {
+            state = Object.assign(getDefaultState(), parsed);
+            state.style = Object.assign(getDefaultState().style, parsed.style || {});
+            state.layout = Object.assign(getDefaultState().layout, parsed.layout || {});
+            state.cover = Object.assign(getDefaultState().cover, parsed.cover || {});
+            state.promo = Object.assign(getDefaultState().promo, parsed.promo || {});
+            state.extras = Object.assign(getDefaultState().extras, parsed.extras || {});
+          }
+        }
+      } catch (e) {
+        // Ignore storage restrictions
+      }
+
+      function persistState() {
+        try {
+          localStorage.setItem('pt_booklet_studio_v1', JSON.stringify(state));
+        } catch (e) {
+          // Ignore quota/sandbox errors
+        }
+      }
+
+      // ============================================================
+      // 2. HELPERS
+      // ============================================================
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function hexToRgb(hex) {
+        const clean = (hex || '#132043').replace('#', '');
+        const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
+        const num = parseInt(full, 16);
+        if (isNaN(num)) return [19, 32, 67];
+        return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+      }
+
+      function showToast(msg, type = 'info') {
+        const c = document.getElementById('toast-container');
+        if (!c) return;
+        const el = document.createElement('div');
+        el.className = 'toast-item';
+        if (type === 'success') el.style.background = '#059669';
+        else if (type === 'error') el.style.background = '#dc2626';
+        else if (type === 'warn') el.style.background = '#d97706';
+        el.textContent = msg;
+        c.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.25s';
+          setTimeout(() => el.remove(), 260);
+        }, 2800);
+      }
+
+      let modalCallback = null;
+      function openConfirmModal(title, body, onConfirm) {
+        document.getElementById('modal-title').textContent = title;
+        document.getElementById('modal-body').textContent = body;
+        modalCallback = onConfirm;
+        const ov = document.getElementById('modal-overlay');
+        ov.classList.remove('hidden');
+        ov.classList.add('flex');
+      }
+      function closeConfirmModal() {
+        const ov = document.getElementById('modal-overlay');
+        ov.classList.add('hidden');
+        ov.classList.remove('flex');
+        modalCallback = null;
+      }
+
+      function countSubjectStats(sub) {
+        const rows = sub.rows || [];
+        const chapters = new Set();
+        rows.forEach(r => {
+          const ch = (r.chapter || '').trim();
+          if (ch) chapters.add(ch.toLowerCase());
+        });
+        return { chapters: chapters.size, subtopics: rows.length };
+      }
+
+      function getTotals() {
+        let totalRows = 0;
+        let totalChapters = 0;
+        state.subjects.forEach(s => {
+          const st = countSubjectStats(s);
+          totalRows += st.subtopics;
+          totalChapters += st.chapters;
+        });
+        return {
+          subjects: state.subjects.length,
+          chapters: totalChapters,
+          subtopics: totalRows
+        };
+      }
+
+      // ============================================================
+      // 3. SMART PAGE-COUNT COMPACTION & PAGINATION ENGINE
+      // ============================================================
+      function simulatePagination(metrics) {
+        const paper = PAPER_SIZES[state.layout.paperSize] || PAPER_SIZES.A4;
+        const contentH = Math.max(80, paper.h - state.layout.marginTop - state.layout.marginBottom - 7); // 7mm footer reservation
+        const pages = [];
+
+        if (state.cover.enabled) {
+          pages.push({ type: 'cover' });
+        }
+
+        // Subject pages
+        const subjectPages = [];
+        let currentPage = null;
+        let usedH = 0;
+
+        function startNewSubjectPage() {
+          currentPage = { type: 'subject', segments: [] };
+          subjectPages.push(currentPage);
+          usedH = 0;
+        }
+
+        state.subjects.forEach((sub, sIdx) => {
+          const rows = sub.rows || [];
+          const footerBookH = sub.bookFooterEnabled ? (metrics.bookFooterH + 2) : 0;
+
+          if (state.layout.subjectPageBreak || !currentPage) {
+            startNewSubjectPage();
+          } else {
+            // Check if at least subject header + table header + 2 rows fit on current page
+            const minNeeded = metrics.subjectGap + metrics.subjectHeaderH + metrics.tableHeaderH + metrics.rowH * 2;
+            if (usedH + minNeeded > contentH) {
+              startNewSubjectPage();
+            } else {
+              usedH += metrics.subjectGap;
+            }
+          }
+
+          let rowIndex = 0;
+          let isFirstChunk = true;
+
+          if (rows.length === 0) {
+            currentPage.segments.push({
+              subject: sub,
+              subjectIndex: sIdx,
+              isFirstOfSubject: true,
+              rows: [],
+              startRowNum: 1,
+              showBookFooter: sub.bookFooterEnabled
+            });
+            usedH += metrics.subjectHeaderH + metrics.tableHeaderH + metrics.rowH + footerBookH;
+            return;
+          }
+
+          while (rowIndex < rows.length) {
+            const headerBlockH = (isFirstChunk ? metrics.subjectHeaderH : 0) + metrics.tableHeaderH;
+            let availH = contentH - usedH - headerBlockH;
+            let maxRowsHere = Math.floor(availH / metrics.rowH);
+
+            if (maxRowsHere < 1) {
+              startNewSubjectPage();
+              availH = contentH - (isFirstChunk ? metrics.subjectHeaderH : 0) - metrics.tableHeaderH;
+              maxRowsHere = Math.max(1, Math.floor(availH / metrics.rowH));
+            }
+
+            const remaining = rows.length - rowIndex;
+            let take = Math.min(remaining, maxRowsHere);
+
+            // If this chunk finishes the subject, make sure bookFooter fits too
+            let includeFooterHere = false;
+            if (take === remaining && sub.bookFooterEnabled) {
+              if (usedH + headerBlockH + take * metrics.rowH + footerBookH <= contentH) {
+                includeFooterHere = true;
+              } else if (take > 1) {
+                // Leave room or push last row + footer to next page cleanly
+                take = take - 1;
+              } else {
+                includeFooterHere = true; // Force fit if single row
+              }
+            }
+
+            const slice = rows.slice(rowIndex, rowIndex + take);
+            currentPage.segments.push({
+              subject: sub,
+              subjectIndex: sIdx,
+              isFirstOfSubject: isFirstChunk,
+              rows: slice,
+              startRowNum: rowIndex + 1,
+              showBookFooter: includeFooterHere
+            });
+
+            usedH += headerBlockH + take * metrics.rowH + (includeFooterHere ? footerBookH : 0);
+            rowIndex += take;
+            isFirstChunk = false;
+
+            if (rowIndex < rows.length) {
+              startNewSubjectPage();
+            }
+          }
+        });
+
+        subjectPages.forEach(p => pages.push(p));
+
+        if (state.extras.includeTestSeries) {
+          pages.push({ type: 'test_series' });
+        }
+        if (state.extras.includeResources) {
+          pages.push({ type: 'resources' });
+        }
+        if (state.promo.placement === 'back' || state.promo.placement === 'both') {
+          pages.push({ type: 'promo_back' });
+        }
+
+        if (state.layout.padToMultipleOf4) {
+          while (pages.length % 4 !== 0) {
+            pages.push({ type: 'notes_pad' });
+          }
+        }
+
+        pages.forEach((p, i) => { p.pageNum = i + 1; });
+        return pages;
+      }
+
+      function computeBookletPlan() {
+        const paper = PAPER_SIZES[state.layout.paperSize] || PAPER_SIZES.A4;
+        const scaleFactor = paper.h / 297; // Scale defaults slightly for B5 / A5
+
+        // Default comfortable metrics (in mm / pt)
+        let bestMetrics = {
+          rowH: +(4.55 * scaleFactor).toFixed(2),
+          fontSize: +(7.6 * Math.sqrt(scaleFactor)).toFixed(2),
+          headerFontSize: +(6.8 * Math.sqrt(scaleFactor)).toFixed(2),
+          subjectHeaderH: +(21.5 * scaleFactor).toFixed(2),
+          tableHeaderH: +(7.6 * scaleFactor).toFixed(2),
+          bookFooterH: +(6.8 * scaleFactor).toFixed(2),
+          subjectGap: +(5.0 * scaleFactor).toFixed(2),
+          checkboxMm: +(2.9 * Math.sqrt(scaleFactor)).toFixed(2),
+          compactLevel: 'Comfortable'
+        };
+
+        let pages = simulatePagination(bestMetrics);
+
+        // Compute minimum physically readable pages (rowH = 3.1mm, fontSize = 5.8pt)
+        const tightestMetrics = {
+          rowH: +(3.05 * scaleFactor).toFixed(2),
+          fontSize: +(5.8 * Math.sqrt(scaleFactor)).toFixed(2),
+          headerFontSize: +(5.5 * Math.sqrt(scaleFactor)).toFixed(2),
+          subjectHeaderH: +(13.5 * scaleFactor).toFixed(2),
+          tableHeaderH: +(6.0 * scaleFactor).toFixed(2),
+          bookFooterH: +(5.4 * scaleFactor).toFixed(2),
+          subjectGap: +(2.5 * scaleFactor).toFixed(2),
+          checkboxMm: +(2.2 * Math.sqrt(scaleFactor)).toFixed(2),
+          compactLevel: 'Ultra Compact'
+        };
+        const minPages = simulatePagination(tightestMetrics).length;
+
+        let status = 'comfortable';
+        let statusMessage = 'Comfortable reading density';
+
+        if (state.layout.fitMode === 'target') {
+          const target = Math.max(1, parseInt(state.layout.targetPages, 10) || 12);
+
+          if (target < minPages) {
+            bestMetrics = tightestMetrics;
+            pages = simulatePagination(bestMetrics);
+            status = 'tight-overflow';
+            statusMessage = `Minimum readable is ${minPages}p (try turning off "New page per subject")`;
+          } else {
+            // Binary search compaction factor t in [0, 1] where 0 = ultra-compact, 1 = spacious (even roomier than default)
+            const spaciousMetrics = {
+              rowH: +(6.4 * scaleFactor).toFixed(2),
+              fontSize: +(8.6 * Math.sqrt(scaleFactor)).toFixed(2),
+              headerFontSize: +(7.4 * Math.sqrt(scaleFactor)).toFixed(2),
+              subjectHeaderH: +(24.0 * scaleFactor).toFixed(2),
+              tableHeaderH: +(8.4 * scaleFactor).toFixed(2),
+              bookFooterH: +(7.5 * scaleFactor).toFixed(2),
+              subjectGap: +(6.5 * scaleFactor).toFixed(2),
+              checkboxMm: +(3.3 * Math.sqrt(scaleFactor)).toFixed(2)
+            };
+
+            function lerp(a, b, t) { return +(a + (b - a) * t).toFixed(2); }
+            function metricsAt(t) {
+              return {
+                rowH: lerp(tightestMetrics.rowH, spaciousMetrics.rowH, t),
+                fontSize: lerp(tightestMetrics.fontSize, spaciousMetrics.fontSize, t),
+                headerFontSize: lerp(tightestMetrics.headerFontSize, spaciousMetrics.headerFontSize, t),
+                subjectHeaderH: lerp(tightestMetrics.subjectHeaderH, spaciousMetrics.subjectHeaderH, t),
+                tableHeaderH: lerp(tightestMetrics.tableHeaderH, spaciousMetrics.tableHeaderH, t),
+                bookFooterH: lerp(tightestMetrics.bookFooterH, spaciousMetrics.bookFooterH, t),
+                subjectGap: lerp(tightestMetrics.subjectGap, spaciousMetrics.subjectGap, t),
+                checkboxMm: lerp(tightestMetrics.checkboxMm, spaciousMetrics.checkboxMm, t)
+              };
+            }
+
+            let lo = 0, hi = 1, chosenT = 0;
+            for (let iter = 0; iter < 18; iter++) {
+              const mid = (lo + hi) / 2;
+              const m = metricsAt(mid);
+              const count = simulatePagination(m).length;
+              if (count <= target) {
+                chosenT = mid;
+                lo = mid;
+              } else {
+                hi = mid;
+              }
+            }
+            bestMetrics = metricsAt(chosenT);
+            pages = simulatePagination(bestMetrics);
+
+            if (chosenT < 0.25) {
+              status = 'tight';
+              bestMetrics.compactLevel = 'Tight Fit';
+              statusMessage = `Compacted tightly into ${pages.length}p`;
+            } else if (chosenT < 0.55) {
+              status = 'compact';
+              bestMetrics.compactLevel = 'Smart Compact';
+              statusMessage = `Smartly fitted into ${pages.length}p`;
+            } else {
+              status = 'comfortable';
+              bestMetrics.compactLevel = 'Comfortable';
+              statusMessage = `Comfortably fitted into ${pages.length}p`;
+            }
+          }
+        }
+
+        const activeColumns = state.columns.filter(c => c.enabled);
+
+        return {
+          paper,
+          metrics: bestMetrics,
+          pages,
+          totalPages: pages.length,
+          minPages,
+          status,
+          statusMessage,
+          activeColumns
+        };
+      }
+
+      function getPageMargins(pageNum) {
+        const isOdd = pageNum % 2 === 1;
+        const mInner = Number(state.layout.marginInner) || 14;
+        const mOuter = Number(state.layout.marginOuter) || 10;
+        const mTop = Number(state.layout.marginTop) || 10;
+        const mBottom = Number(state.layout.marginBottom) || 10;
+        if (!state.layout.mirrorMargins) {
+          return { left: mInner, right: mOuter, top: mTop, bottom: mBottom, bindingSide: 'left' };
+        }
+        // Booklet standard: Odd pages (right-hand / Recto) have binding on LEFT; Even pages (left-hand / Verso) have binding on RIGHT
+        return isOdd
+          ? { left: mInner, right: mOuter, top: mTop, bottom: mBottom, bindingSide: 'left' }
+          : { left: mOuter, right: mInner, top: mTop, bottom: mBottom, bindingSide: 'right' };
+      }
+
+      // ============================================================
+      // 4. HTML PAGE RENDERER (Shared by Live Preview & Print Mode)
+      // ============================================================
+      function getFontCss() {
+        const f = FONT_OPTIONS.find(x => x.id === state.style.fontFamily);
+        return f ? f.css : "'Inter', sans-serif";
+      }
+
+      function getCheckboxRadius() {
+        if (state.style.checkboxStyle === 'circle') return '50%';
+        if (state.style.checkboxStyle === 'rounded') return '2px';
+        return '0px';
+      }
+
+      function renderCoverPageHtml(plan, pxPerMm) {
+        const c = state.cover;
+        const st = state.style;
+        const totals = getTotals();
+        const stats = c.autoStats ? [
+          { value: String(totals.subjects), label: 'SUBJECT SHEETS' },
+          { value: totals.subtopics.toLocaleString(), label: 'SUB-TOPICS / LECTURES' },
+          { value: c.stats[2]?.value || '1,000', label: c.stats[2]?.label || 'MOCK TESTS' },
+          { value: c.stats[3]?.value || 'INFINITY', label: c.stats[3]?.label || 'FEATURES INCLUDED' }
+        ] : c.stats;
+
+        if (c.template === 'custom-image' && c.customCoverImage) {
+          return `
+            <div style="width:100%;height:100%;position:relative;overflow:hidden;background:#0f172a;">
+              <img src="${c.customCoverImage}" alt="Custom Cover" style="width:100%;height:100%;object-fit:cover;display:block;" />
+            </div>
+          `;
+        }
+
+        const isLight = c.template === 'clean-light';
+        const isSplit = c.template === 'split-accent';
+        const bgColor = isLight ? '#ffffff' : st.coverBg;
+        const textColor = isLight ? st.primary : '#ffffff';
+        const subTextColor = isLight ? '#475569' : '#cbd5e1';
+        const borderColor = isLight ? st.primary : '#60a5fa';
+
+        // Promo banner on cover?
+        const showCoverPromo = state.promo.placement === 'cover' || state.promo.placement === 'both';
+        let middleVisualHtml = '';
+
+        if (showCoverPromo) {
+          if (state.promo.mode === 'image' && state.promo.imageData) {
+            middleVisualHtml = `
+              <div style="width:86%;margin:4mm auto;border-radius:3mm;overflow:hidden;border:1.5px solid rgba(255,255,255,0.25);max-height:54mm;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.06);">
+                <img src="${state.promo.imageData}" alt="Promo Banner" style="width:100%;max-height:54mm;object-fit:contain;display:block;" />
+              </div>
+            `;
+          } else {
+            middleVisualHtml = `
+              <div style="width:86%;margin:5mm auto;padding:5mm 6mm;border-radius:3mm;background:linear-gradient(135deg, ${st.accent}, ${st.primary});border:1.5px solid rgba(255,255,255,0.35);color:#fff;text-align:center;">
+                <div style="display:inline-block;padding:1mm 3.5mm;border-radius:99px;background:rgba(255,255,255,0.2);font-size:7.5pt;font-weight:800;letter-spacing:0.08em;margin-bottom:2mm;">${esc(state.promo.badge)}</div>
+                <div style="font-size:13pt;font-weight:800;line-height:1.25;margin-bottom:1.5mm;">${esc(state.promo.headline)}</div>
+                <div style="font-size:8.5pt;opacity:0.92;line-height:1.35;margin-bottom:2.5mm;">${esc(state.promo.subtext)}</div>
+                <div style="display:inline-block;padding:1.2mm 4mm;border-radius:1.5mm;background:#ffffff;color:${st.primary};font-size:8pt;font-weight:800;">${esc(state.promo.ctaText)}</div>
+              </div>
+            `;
+          }
+        } else {
+          // Ascending Bar Chart Graphic (like SAFAR 5.0 PDF)
+          middleVisualHtml = `
+            <div style="width:76%;height:42mm;margin:4mm auto;position:relative;display:flex;align-items:flex-end;justify-content:center;gap:6mm;padding:0 6mm;">
+              <div style="width:11mm;height:10mm;background:${st.accent};opacity:0.65;border-radius:1mm 1mm 0 0;"></div>
+              <div style="width:11mm;height:16mm;background:${st.accent};opacity:0.75;border-radius:1mm 1mm 0 0;"></div>
+              <div style="width:11mm;height:22mm;background:${st.accent};opacity:0.85;border-radius:1mm 1mm 0 0;"></div>
+              <div style="width:11mm;height:29mm;background:${st.accent};opacity:0.93;border-radius:1mm 1mm 0 0;"></div>
+              <div style="width:11mm;height:36mm;background:#60a5fa;border-radius:1mm 1mm 0 0;"></div>
+              <svg viewBox="0 0 220 110" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;">
+                <line x1="20" y1="100" x2="205" y2="12" stroke="${isLight ? st.primary : '#ffffff'}" stroke-width="2.2" />
+              </svg>
+            </div>
+          `;
+        }
+
+        // Logo badge
+        let logoHtml = '';
+        if (c.logoMode === 'image' && c.logoImage) {
+          logoHtml = `<div style="position:absolute;top:12mm;right:12mm;width:18mm;height:18mm;border-radius:50%;background:#fff;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.2);padding:1.5mm;"><img src="${c.logoImage}" alt="Logo" style="max-width:100%;max-height:100%;object-fit:contain;" /></div>`;
+        } else if (c.logoMode === 'text' && c.logoText) {
+          logoHtml = `<div style="position:absolute;top:12mm;right:12mm;width:17mm;height:17mm;border-radius:50%;background:${isLight ? st.primary : '#ffffff'};color:${isLight ? '#ffffff' : st.primary};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12pt;letter-spacing:0.04em;box-shadow:0 2px 8px rgba(0,0,0,0.2);">${esc(c.logoText)}</div>`;
+        }
+
+        const profileHtml = c.showProfileCard ? `
+          <div style="width:86%;margin:0 auto;background:${isLight ? st.tint : '#ffffff'};border-radius:2.5mm;padding:5.5mm 7mm;color:${st.primary};border:${isLight ? `1px solid ${st.border}` : 'none'};">
+            <div style="font-size:8.5pt;font-weight:800;letter-spacing:0.06em;margin-bottom:4.5mm;text-transform:uppercase;">${esc(c.profileTitle)}</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:5mm 8mm;font-size:8pt;font-weight:700;">
+              ${c.profileFields.map(f => `
+                <div style="display:flex;align-items:flex-end;gap:2mm;">
+                  <span style="white-space:nowrap;">${esc(f)}</span>
+                  <span style="flex:1;border-bottom:1px solid #94a3b8;height:3.5mm;"></span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <div style="width:100%;height:100%;background:${bgColor};color:${textColor};position:relative;padding:9mm;display:flex;flex-direction:column;">
+            ${isSplit ? `<div style="position:absolute;top:0;left:0;right:0;height:38%;background:${st.accent};opacity:0.22;pointer-events:none;"></div>` : ''}
+            <div style="flex:1;border:1.5px solid ${borderColor};padding:2.5mm;position:relative;display:flex;flex-direction:column;">
+              <div style="flex:1;border:0.8px solid ${borderColor};opacity:0.95;position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:12mm 6mm 8mm;">
+                ${logoHtml}
+                <div style="text-align:center;margin-top:8mm;">
+                  <div style="font-size:31pt;font-weight:800;line-height:1.08;letter-spacing:0.04em;">${esc(c.titleLine1)}</div>
+                  <div style="font-size:31pt;font-weight:800;line-height:1.08;letter-spacing:0.04em;">${esc(c.titleLine2)}</div>
+                  <div style="width:72%;margin:6mm auto 5mm;padding:3.5mm 6mm;border-radius:2.5mm;border:1.5px solid ${isLight ? st.accent : '#60a5fa'};background:${isLight ? st.tint : 'rgba(59,130,246,0.14)'};color:${isLight ? st.primary : '#bfdbfe'};font-size:15pt;font-weight:800;letter-spacing:0.05em;">
+                    ${esc(c.batchPill)}
+                  </div>
+                  <div style="font-size:10.5pt;font-weight:800;letter-spacing:0.06em;margin-bottom:2mm;">${esc(c.subtitle)}</div>
+                  <div style="font-size:8.5pt;font-style:italic;color:${subTextColor};">${esc(c.tagline)}</div>
+                </div>
+
+                ${middleVisualHtml}
+
+                <div style="space-y:5mm;">
+                  <div style="width:86%;margin:0 auto 5mm;border:1px solid ${isLight ? st.border : 'rgba(96,165,250,0.45)'};background:${isLight ? st.tint : 'rgba(30,58,138,0.22)'};border-radius:2.5mm;padding:4mm 3mm;display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:2mm;">
+                    ${stats.map(s => `
+                      <div>
+                        <div style="font-size:12pt;font-weight:800;color:${isLight ? st.accent : '#93c5fd'};">${esc(s.value)}</div>
+                        <div style="font-size:5.8pt;font-weight:700;color:${subTextColor};letter-spacing:0.04em;margin-top:1mm;">${esc(s.label)}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+                  ${profileHtml}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSubjectHeaderHtml(sub, plan) {
+        const st = state.style;
+        const m = plan.metrics;
+        const counts = countSubjectStats(sub);
+        const titleSize = Math.max(10.5, m.fontSize * 1.85);
+        const metaSize = Math.max(6.2, m.fontSize * 0.92);
+        return `
+          <div style="height:${m.subjectHeaderH}mm;background:${st.tint};border-radius:2mm;border-bottom:2px solid ${st.primary};display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:1.5mm 4mm;margin-bottom:1.8mm;position:relative;overflow:hidden;">
+            <div style="font-size:${titleSize}pt;font-weight:800;color:${st.primary};letter-spacing:0.03em;line-height:1.15;">${esc(sub.name)} PROGRESS TRACKER</div>
+            ${sub.tagline ? `<div style="font-size:${Math.max(5.8, m.fontSize * 0.85)}pt;font-style:italic;color:#64748b;margin-top:0.5mm;">${esc(sub.tagline)}</div>` : ''}
+            <div style="font-size:${metaSize}pt;font-weight:700;color:${st.accent};margin-top:0.8mm;">
+              ${sub.faculty ? `Faculty: ${esc(sub.faculty)} &nbsp;|&nbsp; ` : ''}${sub.timing ? `Timing: ${esc(sub.timing)} &nbsp;|&nbsp; ` : ''}Chapters: ${counts.chapters} &nbsp;|&nbsp; Sub-Topics: ${counts.subtopics}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSubjectPageHtml(page, plan) {
+        const st = state.style;
+        const m = plan.metrics;
+        const cols = plan.activeColumns;
+        const is3Level = state.hierarchyLevel === 3;
+        const radius = getCheckboxRadius();
+
+        // Column widths percentage
+        const numW = 4.5;
+        const chkTotalW = Math.min(54, Math.max(28, cols.length * 5.8));
+        const chkEachW = cols.length > 0 ? (chkTotalW / cols.length) : 0;
+        const textW = 100 - numW - chkTotalW;
+        const chW = is3Level ? textW * 0.30 : textW * 0.38;
+        const topW = is3Level ? textW * 0.28 : 0;
+        const subW = is3Level ? textW * 0.42 : textW * 0.62;
+
+        return page.segments.map((seg, segIdx) => {
+          const sub = seg.subject;
+          let lastChapter = '';
+          let lastTopic = '';
+          const rowsHtml = seg.rows.map((r, rIdx) => {
+            const rowNum = seg.startRowNum + rIdx;
+            const chText = (r.chapter || '').trim();
+            const showCh = chText && chText !== lastChapter;
+            if (chText) lastChapter = chText;
+
+            const topText = (r.topic || '').trim();
+            const showTop = topText && (topText !== lastTopic || showCh);
+            if (topText) lastTopic = topText;
+
+            const isNewChapterBorder = showCh && rIdx > 0;
+            const rowBg = rIdx % 2 === 1 ? '#f8fafc' : '#ffffff';
+
+            return `
+              <tr style="height:${m.rowH}mm;background:${rowBg};${isNewChapterBorder ? `border-top:1.1px solid ${st.primary};` : ''}">
+                <td style="border:0.5px solid ${st.border};text-align:center;color:#64748b;font-size:${Math.max(5.5, m.fontSize - 0.5)}pt;white-space:nowrap;padding:0 0.8mm;">${rowNum}</td>
+                <td style="border:0.5px solid ${st.border};font-weight:700;color:${st.primary};font-size:${m.fontSize}pt;padding:0 1.4mm;white-space:nowrap;">${showCh ? esc(chText) : ''}</td>
+                ${is3Level ? `<td style="border:0.5px solid ${st.border};font-weight:500;color:#334155;font-size:${m.fontSize}pt;padding:0 1.4mm;white-space:nowrap;">${showTop ? esc(topText) : ''}</td>` : ''}
+                <td style="border:0.5px solid ${st.border};color:#1e293b;font-size:${m.fontSize}pt;padding:0 1.4mm;white-space:nowrap;">${esc(r.subtopic)}</td>
+                ${cols.map(() => `
+                  <td style="border:0.5px solid ${st.border};text-align:center;padding:0;">
+                    <span class="chk-box" style="width:${m.checkboxMm}mm;height:${m.checkboxMm}mm;border-radius:${radius};border-color:${st.primary};"></span>
+                  </td>
+                `).join('')}
+              </tr>
+            `;
+          }).join('');
+
+          const bookFooterHtml = seg.showBookFooter && sub.bookFooterEnabled ? `
+            <div style="margin-top:1.6mm;height:${m.bookFooterH}mm;background:${st.tint};border:0.9px solid ${st.primary};display:flex;align-items:center;justify-content:space-between;padding:0 3mm;font-size:${Math.max(6.2, m.fontSize)}pt;font-weight:700;color:${st.primary};">
+              <span>${esc(sub.bookFooterText)}</span>
+              <div style="display:flex;align-items:center;gap:6mm;font-weight:600;color:#334155;">
+                <span style="display:inline-flex;align-items:center;gap:1.5mm;"><span class="chk-box" style="width:${m.checkboxMm}mm;height:${m.checkboxMm}mm;border-radius:${radius};border-color:${st.primary};"></span> 1st Read</span>
+                <span style="display:inline-flex;align-items:center;gap:1.5mm;"><span class="chk-box" style="width:${m.checkboxMm}mm;height:${m.checkboxMm}mm;border-radius:${radius};border-color:${st.primary};"></span> 2nd Read</span>
+                <span style="display:inline-flex;align-items:center;gap:1.5mm;"><span class="chk-box" style="width:${m.checkboxMm}mm;height:${m.checkboxMm}mm;border-radius:${radius};border-color:${st.primary};"></span> Final Revision</span>
+              </div>
+            </div>
+          ` : '';
+
+          return `
+            <div style="${segIdx > 0 ? `margin-top:${m.subjectGap}mm;` : ''}">
+              ${seg.isFirstOfSubject ? renderSubjectHeaderHtml(sub, plan) : ''}
+              <table class="tracker-table">
+                <colgroup>
+                  <col style="width:${numW}%;" />
+                  <col style="width:${chW}%;" />
+                  ${is3Level ? `<col style="width:${topW}%;" />` : ''}
+                  <col style="width:${subW}%;" />
+                  ${cols.map(() => `<col style="width:${chkEachW}%;" />`).join('')}
+                </colgroup>
+                <thead>
+                  <tr style="height:${m.tableHeaderH}mm;background:${st.primary};color:#ffffff;">
+                    <th style="border:0.5px solid ${st.primary};font-size:${m.headerFontSize}pt;font-weight:700;text-align:center;">#</th>
+                    <th style="border:0.5px solid ${st.primary};font-size:${m.headerFontSize}pt;font-weight:700;text-align:left;padding:0 1.4mm;">Chapter</th>
+                    ${is3Level ? `<th style="border:0.5px solid ${st.primary};font-size:${m.headerFontSize}pt;font-weight:700;text-align:left;padding:0 1.4mm;">Topic</th>` : ''}
+                    <th style="border:0.5px solid ${st.primary};font-size:${m.headerFontSize}pt;font-weight:700;text-align:left;padding:0 1.4mm;">Sub-Topic (Lecture)</th>
+                    ${cols.map(c => `<th style="border:0.5px solid ${st.primary};font-size:${Math.max(5.2, m.headerFontSize - 0.3)}pt;font-weight:700;text-align:center;line-height:1.1;padding:0 0.6mm;white-space:normal;word-break:break-word;">${esc(c.label)}</th>`).join('')}
+                  </tr>
+                </thead>
+                <tbody>
+                  ${rowsHtml || `<tr style="height:${m.rowH}mm;"><td colspan="${cols.length + (is3Level ? 4 : 3)}" style="border:0.5px solid ${st.border};text-align:center;color:#94a3b8;font-size:${m.fontSize}pt;">No rows added yet</td></tr>`}
+                </tbody>
+              </table>
+              ${bookFooterHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderTestSeriesPageHtml(plan) {
+        const st = state.style;
+        const ex = state.extras;
+        const radius = getCheckboxRadius();
+        const logCount = Math.max(4, Math.min(20, parseInt(ex.mockLogRows, 10) || 16));
+        return `
+          <div>
+            <div style="background:${st.tint};border-radius:2mm;border-bottom:2px solid ${st.primary};padding:3.5mm 4mm;text-align:center;margin-bottom:4mm;">
+              <div style="font-size:14pt;font-weight:800;color:${st.primary};">${esc(ex.testTitle)}</div>
+              <div style="font-size:7.5pt;font-style:italic;color:#64748b;margin-top:0.8mm;">${esc(ex.testSubtitle)}</div>
+              <div style="font-size:7.5pt;font-weight:700;color:${st.accent};margin-top:1mm;">${esc(ex.testMeta)}</div>
+            </div>
+            <table class="tracker-table" style="margin-bottom:6mm;">
+              <thead>
+                <tr style="height:8.5mm;background:${st.primary};color:#fff;font-size:7.2pt;">
+                  <th style="border:0.5px solid ${st.primary};text-align:left;padding:0 2mm;width:28%;">Test Category</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:15%;">Tier / Exam 1</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:18%;">Progress</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:15%;">Tier / Exam 2</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:16%;">Progress</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:8%;">Done</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ex.testRows.map(r => `
+                  <tr style="height:6.8mm;background:${r.isTotal ? st.tint : '#fff'};font-weight:${r.isTotal ? '800' : '500'};font-size:7.4pt;">
+                    <td style="border:0.5px solid ${st.border};padding:0 2mm;color:${st.primary};font-weight:700;">${esc(r.category)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;">${esc(r.col1)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;color:#64748b;">${esc(r.prog1)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;">${esc(r.col2)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;color:#64748b;">${esc(r.prog2)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3.2mm;height:3.2mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+
+            <div style="font-size:9.5pt;font-weight:800;color:${st.primary};margin-bottom:2mm;">MOCK TEST SCORE &amp; ANALYSIS LOG</div>
+            <table class="tracker-table">
+              <thead>
+                <tr style="height:8mm;background:${st.primary};color:#fff;font-size:7pt;">
+                  <th style="border:0.5px solid ${st.primary};width:5%;text-align:center;">#</th>
+                  <th style="border:0.5px solid ${st.primary};width:13%;text-align:center;">Date</th>
+                  <th style="border:0.5px solid ${st.primary};width:28%;text-align:left;padding:0 2mm;">Exam / Test Name</th>
+                  <th style="border:0.5px solid ${st.primary};width:12%;text-align:center;">Raw Score</th>
+                  <th style="border:0.5px solid ${st.primary};width:11%;text-align:center;">Percentile</th>
+                  <th style="border:0.5px solid ${st.primary};width:22%;text-align:left;padding:0 2mm;">Weak Topic Identified</th>
+                  <th style="border:0.5px solid ${st.primary};width:9%;text-align:center;">Analysis</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${Array.from({ length: logCount }, (_, i) => `
+                  <tr style="height:6.8mm;background:${i % 2 === 1 ? '#f8fafc' : '#fff'};font-size:7pt;">
+                    <td style="border:0.5px solid ${st.border};text-align:center;color:#64748b;">${i + 1}</td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      function renderResourcesPageHtml(plan) {
+        const st = state.style;
+        const ex = state.extras;
+        const radius = getCheckboxRadius();
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const mRows = Math.max(4, Math.min(12, parseInt(ex.mentorshipRows, 10) || 10));
+        return `
+          <div>
+            <div style="background:${st.tint};border-radius:2mm;border-bottom:2px solid ${st.primary};padding:3.5mm 4mm;text-align:center;margin-bottom:4.5mm;">
+              <div style="font-size:13.5pt;font-weight:800;color:${st.primary};">${esc(ex.resTitle)}</div>
+              <div style="font-size:7.2pt;font-style:italic;color:#64748b;margin-top:0.8mm;">${esc(ex.resSubtitle)}</div>
+              <div style="font-size:7.2pt;font-weight:700;color:${st.accent};margin-top:1mm;">${esc(ex.resMeta)}</div>
+            </div>
+
+            <div style="font-size:8.8pt;font-weight:800;color:${st.primary};margin-bottom:1.8mm;">1. FREE MONTHLY E-MAGAZINES (12-MONTH CHECKLIST)</div>
+            <div style="display:grid;grid-template-columns:repeat(6,1fr);border:0.6px solid ${st.border};margin-bottom:5mm;">
+              ${months.map((mo, idx) => `
+                <div style="padding:2mm 2.2mm;border:0.4px solid ${st.border};background:${idx >= 6 ? '#f8fafc' : '#fff'};display:flex;align-items:center;gap:2mm;font-size:7.4pt;font-weight:600;">
+                  <span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span>
+                  <span>${mo}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div style="font-size:8.8pt;font-weight:800;color:${st.primary};margin-bottom:1.8mm;">2. FREE BOOKS TRACKER</div>
+            <table class="tracker-table" style="margin-bottom:5mm;">
+              <thead>
+                <tr style="height:7mm;background:${st.primary};color:#fff;font-size:7pt;">
+                  <th style="border:0.5px solid ${st.primary};text-align:left;padding:0 2mm;width:52%;">Book Title</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:16%;">1st Read</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:16%;">2nd Read</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:16%;">Final Revision</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ex.freeBooks.map((b, i) => `
+                  <tr style="height:6.2mm;background:${i % 2 === 1 ? '#f8fafc' : '#fff'};font-size:7.4pt;">
+                    <td style="border:0.5px solid ${st.border};padding:0 2mm;font-weight:700;color:${st.primary};">${esc(b)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+
+            <div style="font-size:8.8pt;font-weight:800;color:${st.primary};margin-bottom:1.8mm;">3. INFINITY FEATURES CHECKLIST</div>
+            <table class="tracker-table" style="margin-bottom:5mm;">
+              <thead>
+                <tr style="height:7mm;background:${st.primary};color:#fff;font-size:7pt;">
+                  <th style="border:0.5px solid ${st.primary};text-align:left;padding:0 2mm;width:32%;">Feature</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:left;padding:0 2mm;width:40%;">Access Mode / Note</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:14%;">Started</th>
+                  <th style="border:0.5px solid ${st.primary};text-align:center;width:14%;">Active</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${ex.infinityFeatures.map((f, i) => `
+                  <tr style="height:6mm;background:${i % 2 === 1 ? '#f8fafc' : '#fff'};font-size:7.2pt;">
+                    <td style="border:0.5px solid ${st.border};padding:0 2mm;font-weight:700;color:${st.primary};">${esc(f.name)}</td>
+                    <td style="border:0.5px solid ${st.border};padding:0 2mm;color:#475569;">${esc(f.note)}</td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+
+            <div style="font-size:8.8pt;font-weight:800;color:${st.primary};margin-bottom:1.8mm;">4. MONTHLY MENTORSHIP LOG</div>
+            <table class="tracker-table">
+              <thead>
+                <tr style="height:7mm;background:${st.primary};color:#fff;font-size:7pt;">
+                  <th style="border:0.5px solid ${st.primary};width:6%;text-align:center;">#</th>
+                  <th style="border:0.5px solid ${st.primary};width:20%;text-align:center;">Month / Date</th>
+                  <th style="border:0.5px solid ${st.primary};width:52%;text-align:left;padding:0 2mm;">Key Action Item / Target Set</th>
+                  <th style="border:0.5px solid ${st.primary};width:11%;text-align:center;">Attended</th>
+                  <th style="border:0.5px solid ${st.primary};width:11%;text-align:center;">Done</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${Array.from({ length: mRows }, (_, i) => `
+                  <tr style="height:6mm;background:${i % 2 === 1 ? '#f8fafc' : '#fff'};font-size:7pt;">
+                    <td style="border:0.5px solid ${st.border};text-align:center;color:#64748b;">${i + 1}</td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};"></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                    <td style="border:0.5px solid ${st.border};text-align:center;"><span class="chk-box" style="width:3mm;height:3mm;border-radius:${radius};border-color:${st.primary};"></span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      function renderPromoBackPageHtml() {
+        const st = state.style;
+        if (state.promo.mode === 'image' && state.promo.imageData) {
+          return `
+            <div style="height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;">
+              <img src="${state.promo.imageData}" alt="Promotional Banner" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:3mm;" />
+            </div>
+          `;
+        }
+        return `
+          <div style="height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:8mm;">
+            <div style="width:100%;padding:14mm 10mm;border-radius:4mm;background:linear-gradient(145deg, ${st.coverBg}, ${st.accent});color:#fff;box-shadow:0 8px 20px rgba(0,0,0,0.12);">
+              <div style="display:inline-block;padding:1.5mm 5mm;border-radius:99px;background:rgba(255,255,255,0.2);font-size:9pt;font-weight:800;letter-spacing:0.08em;margin-bottom:5mm;">${esc(state.promo.badge)}</div>
+              <div style="font-size:22pt;font-weight:800;line-height:1.2;margin-bottom:4mm;">${esc(state.promo.headline)}</div>
+              <div style="font-size:10.5pt;opacity:0.92;line-height:1.5;max-width:85%;margin:0 auto 7mm;">${esc(state.promo.subtext)}</div>
+              <div style="display:inline-block;padding:3mm 8mm;border-radius:2mm;background:#fff;color:${st.primary};font-size:10pt;font-weight:800;letter-spacing:0.03em;">${esc(state.promo.ctaText)}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderNotesPadPageHtml() {
+        const st = state.style;
+        return `
+          <div style="height:100%;display:flex;flex-direction:column;">
+            <div style="background:${st.tint};border-bottom:2px solid ${st.primary};padding:3mm 4mm;border-radius:2mm;margin-bottom:5mm;">
+              <div style="font-size:12pt;font-weight:800;color:${st.primary};">REVISION NOTES &amp; WEEKLY TARGETS</div>
+            </div>
+            <div style="flex:1;display:flex;flex-direction:column;justify-content:space-between;">
+              ${Array.from({ length: 24 }, () => `<div style="border-bottom:0.6px dashed ${st.border};height:8mm;"></div>`).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderSinglePageElement(page, plan, forPrint = false) {
+        const paper = plan.paper;
+        const m = getPageMargins(page.pageNum);
+        const fontCss = getFontCss();
+        const isCover = page.type === 'cover';
+
+        let innerHtml = '';
+        if (isCover) {
+          innerHtml = renderCoverPageHtml(plan);
+        } else {
+          let bodyHtml = '';
+          if (page.type === 'subject') bodyHtml = renderSubjectPageHtml(page, plan);
+          else if (page.type === 'test_series') bodyHtml = renderTestSeriesPageHtml(plan);
+          else if (page.type === 'resources') bodyHtml = renderResourcesPageHtml(plan);
+          else if (page.type === 'promo_back') bodyHtml = renderPromoBackPageHtml();
+          else if (page.type === 'notes_pad') bodyHtml = renderNotesPadPageHtml();
+
+          innerHtml = `
+            <div style="width:100%;height:100%;padding:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm;display:flex;flex-direction:column;justify-content:space-between;position:relative;">
+              <div style="flex:1;overflow:hidden;">${bodyHtml}</div>
+              <div style="height:5.5mm;border-top:0.6px solid ${state.style.border};display:flex;align-items:flex-end;justify-content:space-between;font-size:6.8pt;color:#64748b;padding-top:1mm;">
+                <span>${esc(state.footerLeftText)}</span>
+                <span>${state.showPageNumbers ? `Page ${page.pageNum}` : ''}</span>
+              </div>
+            </div>
+          `;
+        }
+
+        const guideHtml = (!forPrint && state.showGuides && !isCover) ? `
+          <div class="gutter-guide" style="${m.bindingSide === 'left'
+            ? `left:0;width:${m.left}mm;border-right:1px dashed rgba(59,130,246,0.5);`
+            : `right:0;width:${m.right}mm;border-left:1px dashed rgba(59,130,246,0.5);`}"></div>
+        ` : '';
+
+        const zoomScale = forPrint ? 1 : (state.zoom / 100);
+        const pageDiv = document.createElement('div');
+        pageDiv.className = forPrint ? 'booklet-page print-page-break' : 'booklet-page';
+        pageDiv.style.width = `${paper.w}mm`;
+        pageDiv.style.height = `${paper.h}mm`;
+        pageDiv.style.fontFamily = fontCss;
+        if (!forPrint) {
+          pageDiv.style.transform = `scale(${zoomScale})`;
+          pageDiv.style.marginBottom = `${(paper.h * 3.7795 * (zoomScale - 1))}px`;
+          if (state.viewMode === 'spread') {
+            pageDiv.style.marginRight = `${(paper.w * 3.7795 * (zoomScale - 1))}px`;
+          }
+        }
+        pageDiv.innerHTML = guideHtml + innerHtml;
+        return pageDiv;
+      }
+
+      // ============================================================
+      // 5. DIRECT CLIENT-SIDE VECTOR PDF GENERATOR (jsPDF)
+      // ============================================================
+      function downloadVectorPdf() {
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+          showToast('PDF engine loading... please try Print PDF or retry in a second.', 'warn');
+          return;
+        }
+        try {
+          const plan = computeBookletPlan();
+          const paper = plan.paper;
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({
+            orientation: 'portrait',
+            unit: 'mm',
+            format: [paper.w, paper.h],
+            compress: true
+          });
+
+          const fontObj = FONT_OPTIONS.find(f => f.id === state.style.fontFamily) || FONT_OPTIONS[0];
+          const pdfFont = fontObj.pdfFont || 'helvetica';
+          const pRgb = hexToRgb(state.style.primary);
+          const aRgb = hexToRgb(state.style.accent);
+          const tRgb = hexToRgb(state.style.tint);
+          const bRgb = hexToRgb(state.style.border);
+          const covRgb = hexToRgb(state.style.coverBg);
+          const cols = plan.activeColumns;
+          const m = plan.metrics;
+          const is3Level = state.hierarchyLevel === 3;
+
+          function drawCheckbox(x, y, size) {
+            doc.setDrawColor(...pRgb);
+            doc.setFillColor(255, 255, 255);
+            doc.setLineWidth(0.28);
+            if (state.style.checkboxStyle === 'circle') {
+              doc.circle(x + size / 2, y + size / 2, size / 2, 'FD');
+            } else if (state.style.checkboxStyle === 'rounded') {
+              doc.roundedRect(x, y, size, size, 0.5, 0.5, 'FD');
+            } else {
+              doc.rect(x, y, size, size, 'FD');
+            }
+          }
+
+          function fitText(text, maxW) {
+            const s = String(text == null ? '' : text);
+            if (!s) return '';
+            if (doc.getTextWidth(s) <= maxW) return s;
+            let out = s;
+            while (out.length > 1 && doc.getTextWidth(out + '…') > maxW) {
+              out = out.slice(0, -1);
+            }
+            return out + '…';
+          }
+
+          plan.pages.forEach((page, pIdx) => {
+            if (pIdx > 0) doc.addPage([paper.w, paper.h], 'portrait');
+            const mg = getPageMargins(page.pageNum);
+            const contentW = paper.w - mg.left - mg.right;
+
+            // --- COVER PAGE ---
+            if (page.type === 'cover') {
+              const c = state.cover;
+              if (c.template === 'custom-image' && c.customCoverImage) {
+                try {
+                  doc.addImage(c.customCoverImage, 0, 0, paper.w, paper.h);
+                } catch (e) {
+                  doc.setFillColor(...covRgb);
+                  doc.rect(0, 0, paper.w, paper.h, 'F');
+                }
+                return;
+              }
+              const isLight = c.template === 'clean-light';
+              doc.setFillColor(...(isLight ? [255, 255, 255] : covRgb));
+              doc.rect(0, 0, paper.w, paper.h, 'F');
+
+              // Double frame
+              doc.setDrawColor(...(isLight ? pRgb : [96, 165, 250]));
+              doc.setLineWidth(0.5);
+              doc.rect(8, 8, paper.w - 16, paper.h - 16);
+              doc.setLineWidth(0.25);
+              doc.rect(10.5, 10.5, paper.w - 21, paper.h - 21);
+
+              // Logo
+              if (c.logoMode === 'image' && c.logoImage) {
+                doc.setFillColor(255, 255, 255);
+                doc.circle(paper.w - 22, 24, 9, 'F');
+                try { doc.addImage(c.logoImage, paper.w - 29, 17, 14, 14); } catch (e) {}
+              } else if (c.logoMode === 'text' && c.logoText) {
+                doc.setFillColor(...(isLight ? pRgb : [255, 255, 255]));
+                doc.circle(paper.w - 22, 24, 8.5, 'F');
+                doc.setTextColor(...(isLight ? [255, 255, 255] : pRgb));
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(11);
+                doc.text(c.logoText, paper.w - 22, 25.5, { align: 'center' });
+              }
+
+              // Title
+              doc.setTextColor(...(isLight ? pRgb : [255, 255, 255]));
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(30 * (paper.w / 210));
+              doc.text(c.titleLine1 || '', paper.w / 2, paper.h * 0.22, { align: 'center' });
+              doc.text(c.titleLine2 || '', paper.w / 2, paper.h * 0.22 + 13 * (paper.h / 297), { align: 'center' });
+
+              // Batch pill
+              const pillW = paper.w * 0.65;
+              const pillH = 14 * (paper.h / 297);
+              const pillY = paper.h * 0.31;
+              doc.setFillColor(...(isLight ? tRgb : [30, 58, 138]));
+              doc.setDrawColor(...(isLight ? aRgb : [96, 165, 250]));
+              doc.setLineWidth(0.45);
+              doc.roundedRect((paper.w - pillW) / 2, pillY, pillW, pillH, 2.5, 2.5, 'FD');
+              doc.setTextColor(...(isLight ? pRgb : [191, 219, 254]));
+              doc.setFontSize(14 * (paper.w / 210));
+              doc.text(c.batchPill || '', paper.w / 2, pillY + pillH * 0.65, { align: 'center' });
+
+              // Subtitle & tagline
+              doc.setTextColor(...(isLight ? pRgb : [255, 255, 255]));
+              doc.setFontSize(10.5 * (paper.w / 210));
+              doc.text(c.subtitle || '', paper.w / 2, pillY + pillH + 10, { align: 'center' });
+              doc.setFont(pdfFont, 'italic');
+              doc.setFontSize(8.5 * (paper.w / 210));
+              doc.setTextColor(...(isLight ? [71, 85, 105] : [203, 213, 225]));
+              doc.text(c.tagline || '', paper.w / 2, pillY + pillH + 16, { align: 'center' });
+
+              // Middle Graphic or Promo Banner
+              const midY = paper.h * 0.47;
+              const showCoverPromo = state.promo.placement === 'cover' || state.promo.placement === 'both';
+              if (showCoverPromo) {
+                const bw = paper.w * 0.76;
+                const bh = 38 * (paper.h / 297);
+                const bx = (paper.w - bw) / 2;
+                if (state.promo.mode === 'image' && state.promo.imageData) {
+                  try { doc.addImage(state.promo.imageData, bx, midY, bw, bh); } catch (e) {}
+                } else {
+                  doc.setFillColor(...aRgb);
+                  doc.setDrawColor(255, 255, 255);
+                  doc.roundedRect(bx, midY, bw, bh, 3, 3, 'FD');
+                  doc.setTextColor(255, 255, 255);
+                  doc.setFont(pdfFont, 'bold');
+                  doc.setFontSize(7.5);
+                  doc.text(state.promo.badge || '', paper.w / 2, midY + 7, { align: 'center' });
+                  doc.setFontSize(12);
+                  doc.text(fitText(state.promo.headline, bw - 10), paper.w / 2, midY + 15, { align: 'center' });
+                  doc.setFont(pdfFont, 'normal');
+                  doc.setFontSize(8);
+                  doc.text(fitText(state.promo.subtext, bw - 12), paper.w / 2, midY + 22, { align: 'center' });
+                  doc.setFillColor(255, 255, 255);
+                  doc.roundedRect(paper.w / 2 - 36, midY + 26, 72, 7.5, 1.5, 1.5, 'F');
+                  doc.setTextColor(...pRgb);
+                  doc.setFont(pdfFont, 'bold');
+                  doc.setFontSize(7.8);
+                  doc.text(fitText(state.promo.ctaText, 68), paper.w / 2, midY + 31, { align: 'center' });
+                }
+              } else {
+                // 5 ascending bars
+                const barBaseY = midY + 34 * (paper.h / 297);
+                const barHeights = [9, 15, 21, 27, 34].map(h => h * (paper.h / 297));
+                const barW = 11 * (paper.w / 210);
+                const barGap = 6 * (paper.w / 210);
+                const totalBarsW = 5 * barW + 4 * barGap;
+                const startX = (paper.w - totalBarsW) / 2;
+                barHeights.forEach((bh, idx) => {
+                  doc.setFillColor(...(idx === 4 ? [96, 165, 250] : aRgb));
+                  doc.rect(startX + idx * (barW + barGap), barBaseY - bh, barW, bh, 'F');
+                });
+                doc.setDrawColor(...(isLight ? pRgb : [255, 255, 255]));
+                doc.setLineWidth(0.7);
+                doc.line(startX - 4, barBaseY - 2, startX + totalBarsW + 4, barBaseY - barHeights[4] - 2);
+              }
+
+              // Stats box
+              const totals = getTotals();
+              const stats = c.autoStats ? [
+                { value: String(totals.subjects), label: 'SUBJECT SHEETS' },
+                { value: totals.subtopics.toLocaleString(), label: 'SUB-TOPICS / LECTURES' },
+                { value: c.stats[2]?.value || '1,000', label: c.stats[2]?.label || 'MOCK TESTS' },
+                { value: c.stats[3]?.value || 'INFINITY', label: c.stats[3]?.label || 'FEATURES INCLUDED' }
+              ] : c.stats;
+
+              const stW = paper.w * 0.76;
+              const stH = 20 * (paper.h / 297);
+              const stX = (paper.w - stW) / 2;
+              const stY = paper.h * 0.65;
+              doc.setFillColor(...(isLight ? tRgb : [22, 38, 82]));
+              doc.setDrawColor(...(isLight ? bRgb : [96, 165, 250]));
+              doc.setLineWidth(0.35);
+              doc.roundedRect(stX, stY, stW, stH, 2.5, 2.5, 'FD');
+              stats.forEach((item, idx) => {
+                const cx = stX + (stW / 4) * (idx + 0.5);
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(11 * (paper.w / 210));
+                doc.setTextColor(...(isLight ? aRgb : [147, 197, 253]));
+                doc.text(String(item.value || ''), cx, stY + stH * 0.45, { align: 'center' });
+                doc.setFontSize(5.5 * (paper.w / 210));
+                doc.setTextColor(...(isLight ? [71, 85, 105] : [203, 213, 225]));
+                doc.text(fitText(item.label || '', stW / 4 - 2), cx, stY + stH * 0.78, { align: 'center' });
+              });
+
+              // Student Profile Card
+              if (c.showProfileCard) {
+                const prY = paper.h * 0.76;
+                const prH = 36 * (paper.h / 297);
+                doc.setFillColor(...(isLight ? tRgb : [255, 255, 255]));
+                doc.roundedRect(stX, prY, stW, prH, 2.5, 2.5, 'F');
+                doc.setTextColor(...pRgb);
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(8.5 * (paper.w / 210));
+                doc.text(c.profileTitle || 'STUDENT PROGRESS PROFILE', stX + 6, prY + 8);
+                doc.setFontSize(7.8 * (paper.w / 210));
+                c.profileFields.slice(0, 4).forEach((lbl, idx) => {
+                  const col = idx % 2;
+                  const row = Math.floor(idx / 2);
+                  const fx = stX + 6 + col * (stW / 2 - 4);
+                  const fy = prY + 17 + row * 11;
+                  doc.text(lbl, fx, fy);
+                  const lw = doc.getTextWidth(lbl) + 2;
+                  doc.setDrawColor(148, 163, 184);
+                  doc.setLineWidth(0.25);
+                  doc.line(fx + lw, fy + 0.5, fx + (stW / 2 - 12), fy + 0.5);
+                });
+              }
+              return;
+            }
+
+            // --- INTERIOR PAGE FOOTER ---
+            const footerY = paper.h - mg.bottom;
+            doc.setDrawColor(...bRgb);
+            doc.setLineWidth(0.25);
+            doc.line(mg.left, footerY - 4.5, paper.w - mg.right, footerY - 4.5);
+            doc.setFont(pdfFont, 'normal');
+            doc.setFontSize(6.8);
+            doc.setTextColor(100, 116, 139);
+            doc.text(fitText(state.footerLeftText, contentW - 20), mg.left, footerY - 1);
+            if (state.showPageNumbers) {
+              doc.text(`Page ${page.pageNum}`, paper.w - mg.right, footerY - 1, { align: 'right' });
+            }
+
+            // --- SUBJECT PAGE ---
+            if (page.type === 'subject') {
+              let cursorY = mg.top;
+              const numW = contentW * 0.045;
+              const chkTotalW = contentW * Math.min(0.54, Math.max(0.28, cols.length * 0.058));
+              const chkEachW = cols.length > 0 ? chkTotalW / cols.length : 0;
+              const textW = contentW - numW - chkTotalW;
+              const chW = is3Level ? textW * 0.30 : textW * 0.38;
+              const topW = is3Level ? textW * 0.28 : 0;
+              const subW = is3Level ? textW * 0.42 : textW * 0.62;
+
+              page.segments.forEach((seg, segIdx) => {
+                if (segIdx > 0) cursorY += m.subjectGap;
+                const sub = seg.subject;
+
+                if (seg.isFirstOfSubject) {
+                  const counts = countSubjectStats(sub);
+                  doc.setFillColor(...tRgb);
+                  doc.roundedRect(mg.left, cursorY, contentW, m.subjectHeaderH - 1.5, 2, 2, 'F');
+                  doc.setDrawColor(...pRgb);
+                  doc.setLineWidth(0.6);
+                  doc.line(mg.left, cursorY + m.subjectHeaderH - 1.5, mg.left + contentW, cursorY + m.subjectHeaderH - 1.5);
+
+                  doc.setTextColor(...pRgb);
+                  doc.setFont(pdfFont, 'bold');
+                  doc.setFontSize(Math.max(10.5, m.fontSize * 1.8));
+                  doc.text(`${sub.name} PROGRESS TRACKER`, mg.left + contentW / 2, cursorY + m.subjectHeaderH * 0.38, { align: 'center' });
+
+                  if (sub.tagline) {
+                    doc.setFont(pdfFont, 'italic');
+                    doc.setFontSize(Math.max(5.6, m.fontSize * 0.8));
+                    doc.setTextColor(100, 116, 139);
+                    doc.text(fitText(sub.tagline, contentW - 8), mg.left + contentW / 2, cursorY + m.subjectHeaderH * 0.62, { align: 'center' });
+                  }
+
+                  doc.setFont(pdfFont, 'bold');
+                  doc.setFontSize(Math.max(6.0, m.fontSize * 0.88));
+                  doc.setTextColor(...aRgb);
+                  const metaLine = `${sub.faculty ? `Faculty: ${sub.faculty}  |  ` : ''}${sub.timing ? `Timing: ${sub.timing}  |  ` : ''}Chapters: ${counts.chapters}  |  Sub-Topics: ${counts.subtopics}`;
+                  doc.text(fitText(metaLine, contentW - 6), mg.left + contentW / 2, cursorY + m.subjectHeaderH * 0.84, { align: 'center' });
+
+                  cursorY += m.subjectHeaderH;
+                }
+
+                // Table Header
+                doc.setFillColor(...pRgb);
+                doc.rect(mg.left, cursorY, contentW, m.tableHeaderH, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(m.headerFontSize);
+
+                let cx = mg.left;
+                doc.text('#', cx + numW / 2, cursorY + m.tableHeaderH * 0.62, { align: 'center' });
+                cx += numW;
+                doc.text('Chapter', cx + 1.4, cursorY + m.tableHeaderH * 0.62);
+                cx += chW;
+                if (is3Level) {
+                  doc.text('Topic', cx + 1.4, cursorY + m.tableHeaderH * 0.62);
+                  cx += topW;
+                }
+                doc.text('Sub-Topic (Lecture)', cx + 1.4, cursorY + m.tableHeaderH * 0.62);
+                cx += subW;
+
+                doc.setFontSize(Math.max(5.0, m.headerFontSize - 0.5));
+                cols.forEach(col => {
+                  const lines = doc.splitTextToSize(col.label, chkEachW - 1.2).slice(0, 2);
+                  const startY = lines.length === 1 ? cursorY + m.tableHeaderH * 0.62 : cursorY + m.tableHeaderH * 0.40;
+                  doc.text(lines, cx + chkEachW / 2, startY, { align: 'center', lineHeightFactor: 1.05 });
+                  cx += chkEachW;
+                });
+
+                cursorY += m.tableHeaderH;
+
+                // Rows
+                let lastCh = '';
+                let lastTop = '';
+                seg.rows.forEach((r, rIdx) => {
+                  const rowNum = seg.startRowNum + rIdx;
+                  const chText = (r.chapter || '').trim();
+                  const showCh = chText && chText !== lastCh;
+                  if (chText) lastCh = chText;
+
+                  const topText = (r.topic || '').trim();
+                  const showTop = topText && (topText !== lastTop || showCh);
+                  if (topText) lastTop = topText;
+
+                  if (rIdx % 2 === 1) {
+                    doc.setFillColor(248, 250, 252);
+                    doc.rect(mg.left, cursorY, contentW, m.rowH, 'F');
+                  }
+
+                  doc.setDrawColor(...bRgb);
+                  doc.setLineWidth(0.18);
+                  doc.rect(mg.left, cursorY, contentW, m.rowH);
+
+                  // Chapter divider line
+                  if (showCh && rIdx > 0) {
+                    doc.setDrawColor(...pRgb);
+                    doc.setLineWidth(0.35);
+                    doc.line(mg.left, cursorY, mg.left + contentW, cursorY);
+                    doc.setDrawColor(...bRgb);
+                    doc.setLineWidth(0.18);
+                  }
+
+                  let rx = mg.left;
+                  const textBaseY = cursorY + m.rowH * 0.68;
+
+                  // #
+                  doc.setFont(pdfFont, 'normal');
+                  doc.setFontSize(Math.max(5.4, m.fontSize - 0.5));
+                  doc.setTextColor(100, 116, 139);
+                  doc.text(String(rowNum), rx + numW / 2, textBaseY, { align: 'center' });
+                  rx += numW;
+                  doc.line(rx, cursorY, rx, cursorY + m.rowH);
+
+                  // Chapter
+                  if (showCh) {
+                    doc.setFont(pdfFont, 'bold');
+                    doc.setFontSize(m.fontSize);
+                    doc.setTextColor(...pRgb);
+                    doc.text(fitText(chText, chW - 2.4), rx + 1.2, textBaseY);
+                  }
+                  rx += chW;
+                  doc.line(rx, cursorY, rx, cursorY + m.rowH);
+
+                  // Topic (3-level)
+                  if (is3Level) {
+                    if (showTop) {
+                      doc.setFont(pdfFont, 'normal');
+                      doc.setFontSize(m.fontSize);
+                      doc.setTextColor(51, 65, 85);
+                      doc.text(fitText(topText, topW - 2.4), rx + 1.2, textBaseY);
+                    }
+                    rx += topW;
+                    doc.line(rx, cursorY, rx, cursorY + m.rowH);
+                  }
+
+                  // Sub-Topic
+                  doc.setFont(pdfFont, 'normal');
+                  doc.setFontSize(m.fontSize);
+                  doc.setTextColor(30, 41, 59);
+                  doc.text(fitText(r.subtopic, subW - 2.4), rx + 1.2, textBaseY);
+                  rx += subW;
+
+                  // Checkboxes
+                  cols.forEach(() => {
+                    doc.line(rx, cursorY, rx, cursorY + m.rowH);
+                    const boxSize = Math.min(m.checkboxMm, m.rowH - 1.0);
+                    drawCheckbox(rx + (chkEachW - boxSize) / 2, cursorY + (m.rowH - boxSize) / 2, boxSize);
+                    rx += chkEachW;
+                  });
+
+                  cursorY += m.rowH;
+                });
+
+                // Optional Book Footer
+                if (seg.showBookFooter && sub.bookFooterEnabled) {
+                  cursorY += 1.6;
+                  doc.setFillColor(...tRgb);
+                  doc.setDrawColor(...pRgb);
+                  doc.setLineWidth(0.3);
+                  doc.rect(mg.left, cursorY, contentW, m.bookFooterH, 'FD');
+                  doc.setFont(pdfFont, 'bold');
+                  doc.setFontSize(Math.max(6.2, m.fontSize));
+                  doc.setTextColor(...pRgb);
+                  doc.text(fitText(sub.bookFooterText, contentW * 0.52), mg.left + 2.5, cursorY + m.bookFooterH * 0.65);
+
+                  const labels = ['1st Read', '2nd Read', 'Final Revision'];
+                  let lx = mg.left + contentW * 0.54;
+                  const step = (contentW * 0.45) / 3;
+                  labels.forEach(lb => {
+                    drawCheckbox(lx, cursorY + (m.bookFooterH - m.checkboxMm) / 2, m.checkboxMm);
+                    doc.setFont(pdfFont, 'normal');
+                    doc.setTextColor(51, 65, 85);
+                    doc.text(lb, lx + m.checkboxMm + 1.5, cursorY + m.bookFooterH * 0.65);
+                    lx += step;
+                  });
+                  cursorY += m.bookFooterH;
+                }
+              });
+            }
+
+            // --- TEST SERIES PAGE ---
+            if (page.type === 'test_series') {
+              const ex = state.extras;
+              let y = mg.top;
+              doc.setFillColor(...tRgb);
+              doc.roundedRect(mg.left, y, contentW, 19, 2, 2, 'F');
+              doc.setDrawColor(...pRgb);
+              doc.setLineWidth(0.6);
+              doc.line(mg.left, y + 19, mg.left + contentW, y + 19);
+              doc.setTextColor(...pRgb);
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(13);
+              doc.text(ex.testTitle, mg.left + contentW / 2, y + 7.5, { align: 'center' });
+              doc.setFont(pdfFont, 'italic');
+              doc.setFontSize(7);
+              doc.setTextColor(100, 116, 139);
+              doc.text(ex.testSubtitle, mg.left + contentW / 2, y + 12.2, { align: 'center' });
+              doc.setFont(pdfFont, 'bold');
+              doc.setTextColor(...aRgb);
+              doc.text(ex.testMeta, mg.left + contentW / 2, y + 16.5, { align: 'center' });
+              y += 23;
+
+              const colWs = [0.28, 0.15, 0.18, 0.15, 0.16, 0.08].map(p => p * contentW);
+              const headers = ['Test Category', 'Exam 1', 'Progress', 'Exam 2', 'Progress', 'Done'];
+              doc.setFillColor(...pRgb);
+              doc.rect(mg.left, y, contentW, 7.5, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFontSize(7);
+              let hx = mg.left;
+              headers.forEach((h, i) => {
+                doc.text(h, i === 0 ? hx + 2 : hx + colWs[i] / 2, y + 5, { align: i === 0 ? 'left' : 'center' });
+                hx += colWs[i];
+              });
+              y += 7.5;
+
+              ex.testRows.forEach(r => {
+                if (r.isTotal) {
+                  doc.setFillColor(...tRgb);
+                  doc.rect(mg.left, y, contentW, 6.5, 'F');
+                }
+                doc.setDrawColor(...bRgb);
+                doc.setLineWidth(0.2);
+                doc.rect(mg.left, y, contentW, 6.5);
+                let rx = mg.left;
+                const vals = [r.category, r.col1, r.prog1, r.col2, r.prog2];
+                vals.forEach((v, i) => {
+                  doc.setFont(pdfFont, (i === 0 || r.isTotal) ? 'bold' : 'normal');
+                  doc.setTextColor(...(i === 0 ? pRgb : [51, 65, 85]));
+                  doc.text(fitText(v, colWs[i] - 3), i === 0 ? rx + 2 : rx + colWs[i] / 2, y + 4.4, { align: i === 0 ? 'left' : 'center' });
+                  rx += colWs[i];
+                  doc.line(rx, y, rx, y + 6.5);
+                });
+                drawCheckbox(rx + (colWs[5] - 3) / 2, y + 1.75, 3);
+                y += 6.5;
+              });
+
+              y += 7;
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(9.5);
+              doc.setTextColor(...pRgb);
+              doc.text('MOCK TEST SCORE & ANALYSIS LOG', mg.left, y);
+              y += 3;
+
+              const logWs = [0.05, 0.13, 0.28, 0.12, 0.11, 0.22, 0.09].map(p => p * contentW);
+              const logHs = ['#', 'Date', 'Exam / Test Name', 'Score', 'Percentile', 'Weak Topic', 'Done'];
+              doc.setFillColor(...pRgb);
+              doc.rect(mg.left, y, contentW, 7, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFontSize(6.8);
+              hx = mg.left;
+              logHs.forEach((h, i) => {
+                doc.text(h, (i === 2 || i === 5) ? hx + 2 : hx + logWs[i] / 2, y + 4.6, { align: (i === 2 || i === 5) ? 'left' : 'center' });
+                hx += logWs[i];
+              });
+              y += 7;
+
+              const maxLogRows = Math.min(parseInt(ex.mockLogRows, 10) || 16, Math.floor((footerY - 7 - y) / 6.5));
+              for (let i = 0; i < maxLogRows; i++) {
+                if (i % 2 === 1) {
+                  doc.setFillColor(248, 250, 252);
+                  doc.rect(mg.left, y, contentW, 6.5, 'F');
+                }
+                doc.setDrawColor(...bRgb);
+                doc.rect(mg.left, y, contentW, 6.5);
+                let rx = mg.left;
+                doc.setFont(pdfFont, 'normal');
+                doc.setTextColor(100, 116, 139);
+                doc.text(String(i + 1), rx + logWs[0] / 2, y + 4.4, { align: 'center' });
+                logWs.forEach((w, idx) => {
+                  rx += w;
+                  if (idx < logWs.length - 1) doc.line(rx, y, rx, y + 6.5);
+                });
+                drawCheckbox(mg.left + contentW - logWs[6] + (logWs[6] - 3) / 2, y + 1.75, 3);
+                y += 6.5;
+              }
+            }
+
+            // --- RESOURCES PAGE ---
+            if (page.type === 'resources') {
+              const ex = state.extras;
+              let y = mg.top;
+              doc.setFillColor(...tRgb);
+              doc.roundedRect(mg.left, y, contentW, 19, 2, 2, 'F');
+              doc.setDrawColor(...pRgb);
+              doc.setLineWidth(0.6);
+              doc.line(mg.left, y + 19, mg.left + contentW, y + 19);
+              doc.setTextColor(...pRgb);
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(12.5);
+              doc.text(ex.resTitle, mg.left + contentW / 2, y + 7.5, { align: 'center' });
+              doc.setFont(pdfFont, 'italic');
+              doc.setFontSize(6.8);
+              doc.setTextColor(100, 116, 139);
+              doc.text(ex.resSubtitle, mg.left + contentW / 2, y + 12.2, { align: 'center' });
+              doc.setFont(pdfFont, 'bold');
+              doc.setTextColor(...aRgb);
+              doc.text(ex.resMeta, mg.left + contentW / 2, y + 16.5, { align: 'center' });
+              y += 23;
+
+              // 1. Magazines
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(8.5);
+              doc.setTextColor(...pRgb);
+              doc.text('1. FREE MONTHLY E-MAGAZINES (12-MONTH CHECKLIST)', mg.left, y);
+              y += 2.5;
+              const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+              const cellW = contentW / 6;
+              months.forEach((mo, i) => {
+                const col = i % 6;
+                const row = Math.floor(i / 6);
+                const cx = mg.left + col * cellW;
+                const cy = y + row * 7;
+                doc.setDrawColor(...bRgb);
+                doc.rect(cx, cy, cellW, 7);
+                drawCheckbox(cx + 2, cy + 2, 3);
+                doc.setFont(pdfFont, 'normal');
+                doc.setFontSize(7.2);
+                doc.setTextColor(30, 41, 59);
+                doc.text(mo, cx + 6.5, cy + 4.7);
+              });
+              y += 19;
+
+              // 2. Free Books
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(8.5);
+              doc.setTextColor(...pRgb);
+              doc.text('2. FREE BOOKS TRACKER', mg.left, y);
+              y += 2.5;
+              const bWs = [0.52, 0.16, 0.16, 0.16].map(p => p * contentW);
+              doc.setFillColor(...pRgb);
+              doc.rect(mg.left, y, contentW, 6.5, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFontSize(6.8);
+              doc.text('Book Title', mg.left + 2, y + 4.4);
+              ['1st Read', '2nd Read', 'Final Revision'].forEach((h, i) => {
+                doc.text(h, mg.left + bWs[0] + bWs[1] * (i + 0.5), y + 4.4, { align: 'center' });
+              });
+              y += 6.5;
+              ex.freeBooks.forEach(b => {
+                doc.setDrawColor(...bRgb);
+                doc.rect(mg.left, y, contentW, 6);
+                doc.setFont(pdfFont, 'bold');
+                doc.setTextColor(...pRgb);
+                doc.text(fitText(b, bWs[0] - 4), mg.left + 2, y + 4.1);
+                for (let i = 0; i < 3; i++) {
+                  const bx = mg.left + bWs[0] + i * bWs[1];
+                  doc.line(bx, y, bx, y + 6);
+                  drawCheckbox(bx + (bWs[1] - 3) / 2, y + 1.5, 3);
+                }
+                y += 6;
+              });
+              y += 6;
+
+              // 3. Infinity Features
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(8.5);
+              doc.setTextColor(...pRgb);
+              doc.text('3. INFINITY FEATURES CHECKLIST', mg.left, y);
+              y += 2.5;
+              const fWs = [0.32, 0.40, 0.14, 0.14].map(p => p * contentW);
+              doc.setFillColor(...pRgb);
+              doc.rect(mg.left, y, contentW, 6.5, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFontSize(6.8);
+              doc.text('Feature', mg.left + 2, y + 4.4);
+              doc.text('Access Mode / Note', mg.left + fWs[0] + 2, y + 4.4);
+              doc.text('Started', mg.left + fWs[0] + fWs[1] + fWs[2] / 2, y + 4.4, { align: 'center' });
+              doc.text('Active', mg.left + fWs[0] + fWs[1] + fWs[2] + fWs[3] / 2, y + 4.4, { align: 'center' });
+              y += 6.5;
+              ex.infinityFeatures.forEach(f => {
+                doc.setDrawColor(...bRgb);
+                doc.rect(mg.left, y, contentW, 6);
+                doc.setFont(pdfFont, 'bold');
+                doc.setTextColor(...pRgb);
+                doc.text(fitText(f.name, fWs[0] - 3), mg.left + 2, y + 4.1);
+                doc.line(mg.left + fWs[0], y, mg.left + fWs[0], y + 6);
+                doc.setFont(pdfFont, 'normal');
+                doc.setTextColor(71, 85, 105);
+                doc.text(fitText(f.note, fWs[1] - 3), mg.left + fWs[0] + 2, y + 4.1);
+                const c1x = mg.left + fWs[0] + fWs[1];
+                doc.line(c1x, y, c1x, y + 6);
+                drawCheckbox(c1x + (fWs[2] - 3) / 2, y + 1.5, 3);
+                const c2x = c1x + fWs[2];
+                doc.line(c2x, y, c2x, y + 6);
+                drawCheckbox(c2x + (fWs[3] - 3) / 2, y + 1.5, 3);
+                y += 6;
+              });
+              y += 6;
+
+              // 4. Mentorship Log
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(8.5);
+              doc.setTextColor(...pRgb);
+              doc.text('4. MONTHLY MENTORSHIP LOG', mg.left, y);
+              y += 2.5;
+              const mWs = [0.06, 0.20, 0.52, 0.11, 0.11].map(p => p * contentW);
+              doc.setFillColor(...pRgb);
+              doc.rect(mg.left, y, contentW, 6.5, 'F');
+              doc.setTextColor(255, 255, 255);
+              doc.setFontSize(6.8);
+              doc.text('#', mg.left + mWs[0] / 2, y + 4.4, { align: 'center' });
+              doc.text('Month / Date', mg.left + mWs[0] + mWs[1] / 2, y + 4.4, { align: 'center' });
+              doc.text('Key Action Item / Target Set', mg.left + mWs[0] + mWs[1] + 2, y + 4.4);
+              doc.text('Attended', mg.left + mWs[0] + mWs[1] + mWs[2] + mWs[3] / 2, y + 4.4, { align: 'center' });
+              doc.text('Done', mg.left + contentW - mWs[4] / 2, y + 4.4, { align: 'center' });
+              y += 6.5;
+
+              const maxMRows = Math.min(parseInt(ex.mentorshipRows, 10) || 10, Math.floor((footerY - 7 - y) / 6));
+              for (let i = 0; i < maxMRows; i++) {
+                doc.setDrawColor(...bRgb);
+                doc.rect(mg.left, y, contentW, 6);
+                doc.setFont(pdfFont, 'normal');
+                doc.setTextColor(100, 116, 139);
+                doc.text(String(i + 1), mg.left + mWs[0] / 2, y + 4.1, { align: 'center' });
+                let rx = mg.left;
+                mWs.forEach((w, idx) => {
+                  rx += w;
+                  if (idx < mWs.length - 1) doc.line(rx, y, rx, y + 6);
+                });
+                drawCheckbox(mg.left + mWs[0] + mWs[1] + mWs[2] + (mWs[3] - 3) / 2, y + 1.5, 3);
+                drawCheckbox(mg.left + contentW - mWs[4] + (mWs[4] - 3) / 2, y + 1.5, 3);
+                y += 6;
+              }
+            }
+
+            // --- PROMO BACK PAGE ---
+            if (page.type === 'promo_back') {
+              const bx = mg.left + 4;
+              const bw = contentW - 8;
+              const bh = 110;
+              const by = (paper.h - bh) / 2;
+              if (state.promo.mode === 'image' && state.promo.imageData) {
+                try { doc.addImage(state.promo.imageData, mg.left, mg.top + 10, contentW, paper.h - mg.top - mg.bottom - 25); } catch (e) {}
+              } else {
+                doc.setFillColor(...covRgb);
+                doc.roundedRect(bx, by, bw, bh, 4, 4, 'F');
+                doc.setTextColor(255, 255, 255);
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(9);
+                doc.text(state.promo.badge || '', paper.w / 2, by + 22, { align: 'center' });
+                doc.setFontSize(18);
+                const hlLines = doc.splitTextToSize(state.promo.headline || '', bw - 16);
+                doc.text(hlLines, paper.w / 2, by + 38, { align: 'center' });
+                doc.setFont(pdfFont, 'normal');
+                doc.setFontSize(10);
+                const subLines = doc.splitTextToSize(state.promo.subtext || '', bw - 20);
+                doc.text(subLines, paper.w / 2, by + 62, { align: 'center' });
+                doc.setFillColor(255, 255, 255);
+                doc.roundedRect(paper.w / 2 - 48, by + 84, 96, 12, 2, 2, 'F');
+                doc.setTextColor(...pRgb);
+                doc.setFont(pdfFont, 'bold');
+                doc.setFontSize(9.5);
+                doc.text(fitText(state.promo.ctaText || '', 90), paper.w / 2, by + 91.5, { align: 'center' });
+              }
+            }
+
+            // --- NOTES PAD PAGE ---
+            if (page.type === 'notes_pad') {
+              let y = mg.top;
+              doc.setFillColor(...tRgb);
+              doc.roundedRect(mg.left, y, contentW, 12, 2, 2, 'F');
+              doc.setDrawColor(...pRgb);
+              doc.setLineWidth(0.6);
+              doc.line(mg.left, y + 12, mg.left + contentW, y + 12);
+              doc.setTextColor(...pRgb);
+              doc.setFont(pdfFont, 'bold');
+              doc.setFontSize(11);
+              doc.text('REVISION NOTES & WEEKLY TARGETS', mg.left + 4, y + 8);
+              y += 20;
+              doc.setDrawColor(...bRgb);
+              doc.setLineWidth(0.2);
+              while (y < footerY - 10) {
+                doc.line(mg.left, y, mg.left + contentW, y);
+                y += 9;
+              }
+            }
+          });
+
+          const safeName = (state.cover.batchPill || 'Progress_Tracker')
+            .replace(/[^a-zA-Z0-9_-]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+          doc.save(`${safeName}_Booklet_${plan.totalPages}p.pdf`);
+          showToast(`PDF downloaded (${plan.totalPages} pages, ${state.layout.paperSize} booklet)!`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('PDF export error. Try Print PDF button as fallback.', 'error');
+        }
+      }
+
+      function triggerBrowserPrint() {
+        const plan = computeBookletPlan();
+        const printRoot = document.getElementById('print-root');
+        printRoot.innerHTML = '';
+        plan.pages.forEach(page => {
+          printRoot.appendChild(renderSinglePageElement(page, plan, true));
+        });
+        window.print();
+      }
+
+      // ============================================================
+      // 6. EXCEL SMART PASTE PARSER
+      // ============================================================
+      function parseExcelPaste(rawText) {
+        const lines = rawText
+          .replace(/\r\n/g, '\n')
+          .replace(/\r/g, '\n')
+          .split('\n')
+          .map(l => l.trimEnd())
+          .filter(l => l.trim().length > 0);
+
+        if (lines.length === 0) return { mode: 'empty', rows: [], multiSubject: null };
+
+        // Detect delimiter: tab first (Excel/Google Sheets), else comma
+        const hasTabs = lines.some(l => l.includes('\t'));
+        const splitLine = (line) => hasTabs
+          ? line.split('\t').map(s => s.trim())
+          : line.split(',').map(s => s.trim().replace(/^"|"$/g, ''));
+
+        let parsed = lines.map(splitLine);
+
+        // Drop header row if detected
+        const firstLower = parsed[0].map(s => s.toLowerCase());
+        const looksLikeHeader = firstLower.some(h =>
+          ['chapter', 'sub-topic', 'subtopic', 'lecture', 'topic', 'subject', '#', 'sr', 's.no'].includes(h)
+        );
+        if (looksLikeHeader && parsed.length > 1) {
+          parsed = parsed.slice(1);
+        }
+
+        // Strip leading serial number column if every row starts with a pure integer
+        const allStartWithNum = parsed.length > 0 && parsed[0].length >= 3 && parsed.every(cols => /^\d+$/.test(cols[0]));
+        if (allStartWithNum) {
+          parsed = parsed.map(cols => cols.slice(1));
+        }
+
+        const maxCols = Math.max(...parsed.map(r => r.length));
+
+        // 4 columns: Subject | Chapter | Topic | Sub-Topic
+        if (maxCols >= 4) {
+          const bySub = {};
+          let lastSub = 'General', lastCh = '', lastTop = '';
+          parsed.forEach(cols => {
+            const subName = cols[0] || lastSub;
+            const ch = cols[1] || lastCh;
+            const top = cols[2] || lastTop;
+            const subtopic = cols[3] || top || ch;
+            if (cols[0]) lastSub = cols[0];
+            if (cols[1]) lastCh = cols[1];
+            if (cols[2]) lastTop = cols[2];
+            if (!bySub[subName]) bySub[subName] = [];
+            bySub[subName].push({
+              id: 'r_' + Math.random().toString(36).slice(2, 9),
+              chapter: ch,
+              topic: top,
+              subtopic
+            });
+          });
+          return { mode: '4-col', multiSubject: bySub, totalRows: parsed.length };
+        }
+
+        // 3 columns: Chapter | Topic | Sub-Topic
+        if (maxCols === 3) {
+          let lastCh = '', lastTop = '';
+          const rows = parsed.map(cols => {
+            const ch = cols[0] || lastCh;
+            const top = cols[1] || lastTop;
+            const subtopic = cols[2] || top || ch;
+            if (cols[0]) lastCh = cols[0];
+            if (cols[1]) lastTop = cols[1];
+            return {
+              id: 'r_' + Math.random().toString(36).slice(2, 9),
+              chapter: ch,
+              topic: top,
+              subtopic
+            };
+          });
+          return { mode: '3-col', rows };
+        }
+
+        // 2 columns: Chapter | Sub-Topic
+        if (maxCols === 2) {
+          let lastCh = '';
+          const rows = parsed.map(cols => {
+            const ch = cols[0] || lastCh;
+            const subtopic = cols[1] || ch;
+            if (cols[0]) lastCh = cols[0];
+            return {
+              id: 'r_' + Math.random().toString(36).slice(2, 9),
+              chapter: ch,
+              topic: '',
+              subtopic
+            };
+          });
+          return { mode: '2-col', rows };
+        }
+
+        // 1 column: Sub-Topic only
+        const rows = parsed.map(cols => ({
+          id: 'r_' + Math.random().toString(36).slice(2, 9),
+          chapter: cols[0],
+          topic: '',
+          subtopic: cols[0]
+        }));
+        return { mode: '1-col', rows };
+      }
+
+      // ============================================================
+      // 7. EDITOR UI RENDERING
+      // ============================================================
+      function renderEditorTab() {
+        const container = document.getElementById('tab-content');
+        if (!container) return;
+
+        // Update active tab styling
+        document.querySelectorAll('.editor-tab').forEach(btn => {
+          const isAct = btn.dataset.tab === state.activeTab;
+          btn.className = isAct
+            ? 'editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-indigo-600 text-indigo-700 bg-white'
+            : 'editor-tab py-2.5 px-1 flex flex-col items-center gap-1 border-b-2 border-transparent text-slate-500 hover:text-slate-800';
+        });
+
+        if (state.activeTab === 'subjects') renderSubjectsTab(container);
+        else if (state.activeTab === 'columns') renderColumnsTab(container);
+        else if (state.activeTab === 'cover') renderCoverTab(container);
+        else if (state.activeTab === 'layout') renderLayoutTab(container);
+        else if (state.activeTab === 'style') renderStyleTab(container);
+
+        if (window.lucide) window.lucide.createIcons();
+      }
+
+      function renderSubjectsTab(container) {
+        if (state.activeSubjectIdx >= state.subjects.length) {
+          state.activeSubjectIdx = Math.max(0, state.subjects.length - 1);
+        }
+        const sub = state.subjects[state.activeSubjectIdx];
+        const is3 = state.hierarchyLevel === 3;
+
+        container.innerHTML = `
+          <!-- Subject Selector Strip -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Subjects (${state.subjects.length})</span>
+              <div class="flex items-center gap-1.5">
+                <button id="btn-clear-all-subjects" type="button" class="text-[11px] font-semibold text-rose-600 hover:underline">Start Blank</button>
+                <button id="btn-add-subject" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg">
+                  <i data-lucide="plus" class="w-3 h-3"></i> Add Subject
+                </button>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              ${state.subjects.map((s, idx) => `
+                <button data-sub-idx="${idx}" type="button" class="sub-chip px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition ${idx === state.activeSubjectIdx ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                  ${esc(s.name)} <span class="opacity-75 text-[10px]">(${s.rows.length})</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Hierarchy Level Toggle -->
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2">
+            <div>
+              <div class="text-xs font-bold text-slate-800">Entry Hierarchy Level</div>
+              <div class="text-[11px] text-slate-500">Switch between 2-level or 3-level tracking</div>
+            </div>
+            <div class="inline-flex rounded-lg bg-slate-200 p-0.5 text-[11px] font-bold">
+              <button id="btn-level-2" type="button" class="px-2.5 py-1 rounded-md ${!is3 ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Ch → Sub</button>
+              <button id="btn-level-3" type="button" class="px-2.5 py-1 rounded-md ${is3 ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Ch → Top → Sub</button>
+            </div>
+          </div>
+
+          ${sub ? `
+            <!-- Active Subject Metadata -->
+            <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-2.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-800">Subject Details</span>
+                <div class="flex items-center gap-1">
+                  <button id="btn-sub-up" type="button" title="Move Up" class="p-1 text-slate-500 hover:bg-slate-100 rounded"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+                  <button id="btn-sub-down" type="button" title="Move Down" class="p-1 text-slate-500 hover:bg-slate-100 rounded"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+                  <button id="btn-sub-del" type="button" title="Delete Subject" class="p-1 text-rose-500 hover:bg-rose-50 rounded"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Subject Name</label>
+                  <input id="inp-sub-name" type="text" value="${esc(sub.name)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Faculty Name</label>
+                  <input id="inp-sub-faculty" type="text" value="${esc(sub.faculty)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Class Timing</label>
+                  <input id="inp-sub-timing" type="text" value="${esc(sub.timing)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Header Tagline</label>
+                  <input id="inp-sub-tagline" type="text" value="${esc(sub.tagline)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+              </div>
+              <div class="pt-1 border-t border-slate-100 space-y-1.5">
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input id="chk-sub-book" type="checkbox" ${sub.bookFooterEnabled ? 'checked' : ''} class="rounded border-slate-300 text-indigo-600" />
+                  <span>Show Bottom Book Revision Strip</span>
+                </label>
+                ${sub.bookFooterEnabled ? `
+                  <input id="inp-sub-booktext" type="text" value="${esc(sub.bookFooterText)}" placeholder="e.g. FREE FORMULA BOOK:" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                ` : ''}
+              </div>
+            </div>
+
+            <!-- DIRECT EXCEL COPY-PASTE BOX -->
+            <div class="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
+                  <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i>
+                  Direct Excel / Sheets Copy-Paste
+                </span>
+                <span class="text-[10px] font-semibold text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded">Auto-detects 1-4 cols</span>
+              </div>
+              <p class="text-[11px] text-indigo-800/80 leading-snug">
+                Excel se copy karke yahan paste karein: <b>Chapter | Sub-Topic</b> (2 cols), <b>Chapter | Topic | Sub-Topic</b> (3 cols), ya <b>Subject | Chapter | Topic | Sub-Topic</b> (4 cols). Blank chapter cells auto-fill honge.
+              </p>
+              <textarea id="excel-paste-area" rows="3" placeholder="Paste directly from Excel (Ctrl+V)&#10;Example:&#10;Number System&#9;Number System - 1&#10;&#9;Number System - 2" class="w-full p-2 text-xs font-mono bg-white border border-indigo-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+              <div class="flex items-center gap-2">
+                <button id="btn-excel-append" type="button" class="flex-1 py-1.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg">Append Rows</button>
+                <button id="btn-excel-replace" type="button" class="flex-1 py-1.5 text-xs font-bold text-indigo-700 bg-white border border-indigo-300 hover:bg-indigo-50 rounded-lg">Replace Subject Rows</button>
+              </div>
+            </div>
+
+            <!-- QUICK BULK CHAPTER GENERATOR -->
+            <div class="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              <div class="text-xs font-bold text-slate-800">Quick Bulk Add Chapter Lectures</div>
+              <div class="grid grid-cols-12 gap-1.5">
+                <input id="bulk-ch" type="text" placeholder="Chapter name" class="col-span-5 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />
+                ${is3 ? `<input id="bulk-top" type="text" placeholder="Topic" class="col-span-3 px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" />` : ''}
+                <input id="bulk-cnt" type="number" min="1" max="50" value="4" class="${is3 ? 'col-span-2' : 'col-span-3'} px-2 py-1.5 text-xs border border-slate-300 rounded-lg bg-white" title="Lectures count" />
+                <button id="btn-bulk-add" type="button" class="${is3 ? 'col-span-2' : 'col-span-4'} py-1.5 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-lg">+ Add</button>
+              </div>
+            </div>
+
+            <!-- MANUAL ROW EDITOR -->
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-700">Manual Rows (${sub.rows.length})</span>
+                <button id="btn-add-single-row" type="button" class="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-md">
+                  <i data-lucide="plus" class="w-3 h-3"></i> Add Row
+                </button>
+              </div>
+              <div class="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-100 max-h-[300px] overflow-y-auto bg-white">
+                ${sub.rows.length === 0 ? `<div class="p-4 text-center text-xs text-slate-400">No rows yet. Paste from Excel or click Add Row.</div>` : sub.rows.map((r, rIdx) => `
+                  <div class="p-1.5 flex items-center gap-1 hover:bg-slate-50">
+                    <span class="w-6 text-center text-[10px] font-bold text-slate-400 shrink-0">${rIdx + 1}</span>
+                    <input data-ridx="${rIdx}" data-field="chapter" type="text" value="${esc(r.chapter)}" placeholder="Chapter" class="row-edit flex-1 min-w-0 px-1.5 py-1 text-[11px] font-semibold border border-slate-200 rounded" />
+                    ${is3 ? `<input data-ridx="${rIdx}" data-field="topic" type="text" value="${esc(r.topic)}" placeholder="Topic" class="row-edit flex-1 min-w-0 px-1.5 py-1 text-[11px] border border-slate-200 rounded" />` : ''}
+                    <input data-ridx="${rIdx}" data-field="subtopic" type="text" value="${esc(r.subtopic)}" placeholder="Sub-Topic" class="row-edit flex-1 min-w-0 px-1.5 py-1 text-[11px] border border-slate-200 rounded" />
+                    <button data-del-ridx="${rIdx}" type="button" class="btn-del-row p-1 text-slate-400 hover:text-rose-600 shrink-0" title="Remove"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `;
+
+        // Bind Subject Tab Listeners
+        container.querySelectorAll('.sub-chip').forEach(btn => {
+          btn.addEventListener('click', () => {
+            state.activeSubjectIdx = parseInt(btn.dataset.subIdx, 10);
+            renderAll();
+          });
+        });
+
+        document.getElementById('btn-add-subject')?.addEventListener('click', () => {
+          state.subjects.push({
+            id: 'sub_' + Date.now(),
+            name: 'NEW SUBJECT',
+            tagline: state.cover.tagline || 'ONE TICK CLOSER TO YOUR GOAL',
+            faculty: 'Faculty Name',
+            timing: '10:00 AM - 11:00 AM',
+            bookFooterEnabled: false,
+            bookFooterText: '',
+            rows: makeLectures('Chapter 1', 'Topic 1', 3, 'Lecture')
+          });
+          state.activeSubjectIdx = state.subjects.length - 1;
+          persistState();
+          renderAll();
+          showToast('New subject added!', 'success');
+        });
+
+        document.getElementById('btn-clear-all-subjects')?.addEventListener('click', () => {
+          openConfirmModal('Start Blank?', 'This will replace sample subjects with 1 empty subject so you can paste your own Excel data.', () => {
+            state.subjects = [{
+              id: 'sub_' + Date.now(),
+              name: 'SUBJECT 1',
+              tagline: state.cover.tagline,
+              faculty: '',
+              timing: '',
+              bookFooterEnabled: false,
+              bookFooterText: '',
+              rows: []
+            }];
+            state.activeSubjectIdx = 0;
+            persistState();
+            renderAll();
+            showToast('Cleared to blank tracker.', 'info');
+          });
+        });
+
+        document.getElementById('btn-level-2')?.addEventListener('click', () => {
+          state.hierarchyLevel = 2;
+          persistState();
+          renderAll();
+        });
+        document.getElementById('btn-level-3')?.addEventListener('click', () => {
+          state.hierarchyLevel = 3;
+          persistState();
+          renderAll();
+        });
+
+        if (sub) {
+          document.getElementById('inp-sub-name')?.addEventListener('input', e => {
+            sub.name = e.target.value;
+            persistState();
+            renderPreviewOnly();
+            const chip = container.querySelector(`.sub-chip[data-sub-idx="${state.activeSubjectIdx}"]`);
+            if (chip) chip.innerHTML = `${esc(sub.name)} <span class="opacity-75 text-[10px]">(${sub.rows.length})</span>`;
+          });
+          document.getElementById('inp-sub-faculty')?.addEventListener('input', e => { sub.faculty = e.target.value; persistState(); renderPreviewOnly(); });
+          document.getElementById('inp-sub-timing')?.addEventListener('input', e => { sub.timing = e.target.value; persistState(); renderPreviewOnly(); });
+          document.getElementById('inp-sub-tagline')?.addEventListener('input', e => { sub.tagline = e.target.value; persistState(); renderPreviewOnly(); });
+          document.getElementById('chk-sub-book')?.addEventListener('change', e => {
+            sub.bookFooterEnabled = e.target.checked;
+            if (sub.bookFooterEnabled && !sub.bookFooterText) sub.bookFooterText = 'FREE PRACTICE BOOK:';
+            persistState();
+            renderAll();
+          });
+          document.getElementById('inp-sub-booktext')?.addEventListener('input', e => { sub.bookFooterText = e.target.value; persistState(); renderPreviewOnly(); });
+
+          document.getElementById('btn-sub-up')?.addEventListener('click', () => {
+            if (state.activeSubjectIdx > 0) {
+              const tmp = state.subjects[state.activeSubjectIdx - 1];
+              state.subjects[state.activeSubjectIdx - 1] = sub;
+              state.subjects[state.activeSubjectIdx] = tmp;
+              state.activeSubjectIdx--;
+              persistState();
+              renderAll();
+            }
+          });
+          document.getElementById('btn-sub-down')?.addEventListener('click', () => {
+            if (state.activeSubjectIdx < state.subjects.length - 1) {
+              const tmp = state.subjects[state.activeSubjectIdx + 1];
+              state.subjects[state.activeSubjectIdx + 1] = sub;
+              state.subjects[state.activeSubjectIdx] = tmp;
+              state.activeSubjectIdx++;
+              persistState();
+              renderAll();
+            }
+          });
+          document.getElementById('btn-sub-del')?.addEventListener('click', () => {
+            if (state.subjects.length <= 1) {
+              showToast('At least one subject is required.', 'warn');
+              return;
+            }
+            openConfirmModal('Delete Subject?', `Remove "${sub.name}" and all its ${sub.rows.length} rows?`, () => {
+              state.subjects.splice(state.activeSubjectIdx, 1);
+              state.activeSubjectIdx = Math.max(0, state.activeSubjectIdx - 1);
+              persistState();
+              renderAll();
+            });
+          });
+
+          function handleExcelImport(replaceMode) {
+            const raw = document.getElementById('excel-paste-area')?.value || '';
+            const res = parseExcelPaste(raw);
+            if (res.mode === 'empty') {
+              showToast('Please paste data from Excel first.', 'warn');
+              return;
+            }
+            if (res.mode === '4-col') {
+              state.hierarchyLevel = 3;
+              if (replaceMode) state.subjects = [];
+              Object.keys(res.multiSubject).forEach(subName => {
+                const existing = state.subjects.find(s => s.name.toLowerCase() === subName.toLowerCase());
+                if (existing) existing.rows.push(...res.multiSubject[subName]);
+                else state.subjects.push({
+                  id: 'sub_' + Math.random().toString(36).slice(2, 8),
+                  name: subName.toUpperCase(),
+                  tagline: state.cover.tagline,
+                  faculty: '',
+                  timing: '',
+                  bookFooterEnabled: false,
+                  bookFooterText: '',
+                  rows: res.multiSubject[subName]
+                });
+              });
+              state.activeSubjectIdx = 0;
+              showToast(`Imported ${res.totalRows} rows across ${Object.keys(res.multiSubject).length} subjects!`, 'success');
+            } else {
+              if (res.mode === '3-col') state.hierarchyLevel = 3;
+              if (replaceMode) sub.rows = res.rows;
+              else sub.rows.push(...res.rows);
+              showToast(`Imported ${res.rows.length} rows (${res.mode} detected)!`, 'success');
+            }
+            persistState();
+            renderAll();
+          }
+
+          document.getElementById('btn-excel-append')?.addEventListener('click', () => handleExcelImport(false));
+          document.getElementById('btn-excel-replace')?.addEventListener('click', () => handleExcelImport(true));
+
+          document.getElementById('btn-bulk-add')?.addEventListener('click', () => {
+            const ch = (document.getElementById('bulk-ch')?.value || '').trim();
+            const top = (document.getElementById('bulk-top')?.value || '').trim();
+            const cnt = Math.max(1, Math.min(50, parseInt(document.getElementById('bulk-cnt')?.value, 10) || 1));
+            if (!ch) { showToast('Enter a chapter name.', 'warn'); return; }
+            sub.rows.push(...makeLectures(ch, top, cnt, ch));
+            persistState();
+            renderAll();
+            showToast(`Added ${cnt} lectures for "${ch}"`, 'success');
+          });
+
+          document.getElementById('btn-add-single-row')?.addEventListener('click', () => {
+            const last = sub.rows[sub.rows.length - 1];
+            sub.rows.push({
+              id: 'r_' + Math.random().toString(36).slice(2, 9),
+              chapter: last ? last.chapter : 'New Chapter',
+              topic: last ? last.topic : '',
+              subtopic: 'New Lecture'
+            });
+            persistState();
+            renderAll();
+          });
+
+          container.querySelectorAll('.row-edit').forEach(inp => {
+            inp.addEventListener('input', e => {
+              const rIdx = parseInt(e.target.dataset.ridx, 10);
+              const field = e.target.dataset.field;
+              if (sub.rows[rIdx]) {
+                sub.rows[rIdx][field] = e.target.value;
+                persistState();
+                renderPreviewOnly();
+              }
+            });
+          });
+
+          container.querySelectorAll('.btn-del-row').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const rIdx = parseInt(btn.dataset.delRidx, 10);
+              sub.rows.splice(rIdx, 1);
+              persistState();
+              renderAll();
+            });
+          });
+        }
+      }
+
+      function renderColumnsTab(container) {
+        container.innerHTML = `
+          <div class="p-3 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs text-indigo-900">
+            <b>Default 8 Products Loaded:</b> Live/Video, Notes/PDF, DPP, Infinite Practice, Chapter Test, Test Analysis, Mind Map/Notes, Final Rev. Aap jitne chahe naye checkbox products add kar sakte hain.
+          </div>
+
+          <!-- Add New Product -->
+          <div class="flex gap-2">
+            <input id="inp-new-col" type="text" placeholder="Add product column (e.g. PYQ Book, Doubt, Mock)..." class="flex-1 px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="btn-add-col" type="button" class="px-3.5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shrink-0">+ Add</button>
+          </div>
+
+          <!-- Columns List -->
+          <div class="space-y-1.5">
+            ${state.columns.map((c, idx) => `
+              <div class="p-2 bg-white border border-slate-200 rounded-xl flex items-center gap-2">
+                <input data-col-toggle="${idx}" type="checkbox" ${c.enabled ? 'checked' : ''} class="col-toggle rounded border-slate-300 text-indigo-600" />
+                <input data-col-name="${idx}" type="text" value="${esc(c.label)}" class="col-name-inp flex-1 px-2 py-1 text-xs font-semibold border border-slate-200 rounded-md" />
+                ${c.isDefault ? `<span class="text-[10px] font-bold text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">Default</span>` : `<span class="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">Custom</span>`}
+                <button data-col-up="${idx}" type="button" class="col-up p-1 text-slate-400 hover:text-slate-700"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i></button>
+                <button data-col-down="${idx}" type="button" class="col-down p-1 text-slate-400 hover:text-slate-700"><i data-lucide="chevron-down" class="w-3.5 h-3.5"></i></button>
+                <button data-col-del="${idx}" type="button" class="col-del p-1 text-slate-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+            `).join('')}
+          </div>
+
+          <button id="btn-reset-cols" type="button" class="w-full py-2 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg">
+            Reset to Original 8 Default Products
+          </button>
+        `;
+
+        document.getElementById('btn-add-col')?.addEventListener('click', () => {
+          const inp = document.getElementById('inp-new-col');
+          const val = (inp?.value || '').trim();
+          if (!val) { showToast('Enter a product/column name.', 'warn'); return; }
+          state.columns.push({ id: 'col_' + Date.now(), label: val, enabled: true, isDefault: false });
+          persistState();
+          renderAll();
+          showToast(`Added checkbox column "${val}"`, 'success');
+        });
+
+        container.querySelectorAll('.col-toggle').forEach(el => {
+          el.addEventListener('change', () => {
+            const idx = parseInt(el.dataset.colToggle, 10);
+            state.columns[idx].enabled = el.checked;
+            persistState();
+            renderPreviewOnly();
+          });
+        });
+
+        container.querySelectorAll('.col-name-inp').forEach(el => {
+          el.addEventListener('input', () => {
+            const idx = parseInt(el.dataset.colName, 10);
+            state.columns[idx].label = el.value;
+            persistState();
+            renderPreviewOnly();
+          });
+        });
+
+        container.querySelectorAll('.col-up').forEach(el => {
+          el.addEventListener('click', () => {
+            const idx = parseInt(el.dataset.colUp, 10);
+            if (idx > 0) {
+              const t = state.columns[idx - 1];
+              state.columns[idx - 1] = state.columns[idx];
+              state.columns[idx] = t;
+              persistState();
+              renderAll();
+            }
+          });
+        });
+
+        container.querySelectorAll('.col-down').forEach(el => {
+          el.addEventListener('click', () => {
+            const idx = parseInt(el.dataset.colDown, 10);
+            if (idx < state.columns.length - 1) {
+              const t = state.columns[idx + 1];
+              state.columns[idx + 1] = state.columns[idx];
+              state.columns[idx] = t;
+              persistState();
+              renderAll();
+            }
+          });
+        });
+
+        container.querySelectorAll('.col-del').forEach(el => {
+          el.addEventListener('click', () => {
+            const idx = parseInt(el.dataset.colDel, 10);
+            if (state.columns.length <= 1) { showToast('Keep at least 1 checkbox column.', 'warn'); return; }
+            state.columns.splice(idx, 1);
+            persistState();
+            renderAll();
+          });
+        });
+
+        document.getElementById('btn-reset-cols')?.addEventListener('click', () => {
+          state.columns = getDefaultColumns();
+          persistState();
+          renderAll();
+          showToast('Restored 8 default product columns.', 'info');
+        });
+      }
+
+      function renderCoverTab(container) {
+        const c = state.cover;
+        const p = state.promo;
+        const ex = state.extras;
+
+        container.innerHTML = `
+          <!-- Cover Page Card -->
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-900">Cover Page Settings</span>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="chk-cover-enabled" type="checkbox" ${c.enabled ? 'checked' : ''} class="rounded text-indigo-600" />
+                <span>Include Cover</span>
+              </label>
+            </div>
+
+            ${c.enabled ? `
+              <div>
+                <label class="block text-[11px] font-semibold text-slate-500 mb-1">Cover Template</label>
+                <select id="sel-cover-tpl" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                  <option value="classic-dark" ${c.template === 'classic-dark' ? 'selected' : ''}>SAFAR Classic Dark Navy</option>
+                  <option value="clean-light" ${c.template === 'clean-light' ? 'selected' : ''}>Clean Academic Light (Ink-Saver)</option>
+                  <option value="split-accent" ${c.template === 'split-accent' ? 'selected' : ''}>Modern Split Accent</option>
+                  <option value="custom-image" ${c.template === 'custom-image' ? 'selected' : ''}>Upload Custom Full Cover Image</option>
+                </select>
+              </div>
+
+              ${c.template === 'custom-image' ? `
+                <div class="p-3 bg-slate-50 border border-dashed border-slate-300 rounded-lg text-center space-y-2">
+                  <input id="inp-custom-cover-img" type="file" accept="image/*" class="text-xs w-full" />
+                  ${c.customCoverImage ? `<button id="btn-rm-cover-img" type="button" class="text-[11px] text-rose-600 font-semibold">Remove Cover Image</button>` : ''}
+                </div>
+              ` : `
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Title Line 1</label>
+                    <input id="inp-cov-t1" type="text" value="${esc(c.titleLine1)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Title Line 2</label>
+                    <input id="inp-cov-t2" type="text" value="${esc(c.titleLine2)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Batch Pill Name</label>
+                    <input id="inp-cov-batch" type="text" value="${esc(c.batchPill)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                  </div>
+                  <div>
+                    <label class="block text-[11px] font-semibold text-slate-500 mb-1">Exam Subtitle</label>
+                    <input id="inp-cov-sub" type="text" value="${esc(c.subtitle)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-semibold text-slate-500 mb-1">Tagline</label>
+                  <input id="inp-cov-tag" type="text" value="${esc(c.tagline)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+                </div>
+
+                <!-- Logo Controls -->
+                <div class="pt-2 border-t border-slate-100 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-700">Brand Logo</span>
+                    <select id="sel-logo-mode" class="px-2 py-1 text-[11px] border border-slate-300 rounded-md bg-white">
+                      <option value="text" ${c.logoMode === 'text' ? 'selected' : ''}>Text Circle</option>
+                      <option value="image" ${c.logoMode === 'image' ? 'selected' : ''}>Upload Logo PNG/JPG</option>
+                      <option value="none" ${c.logoMode === 'none' ? 'selected' : ''}>Hide Logo</option>
+                    </select>
+                  </div>
+                  ${c.logoMode === 'text' ? `<input id="inp-logo-text" type="text" value="${esc(c.logoText)}" placeholder="e.g. PW" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />` : ''}
+                  ${c.logoMode === 'image' ? `<input id="inp-logo-img" type="file" accept="image/*" class="text-xs w-full" />` : ''}
+                </div>
+
+                <!-- Stats & Profile -->
+                <div class="pt-2 border-t border-slate-100 space-y-1.5">
+                  <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input id="chk-cov-autostats" type="checkbox" ${c.autoStats ? 'checked' : ''} class="rounded text-indigo-600" />
+                    <span>Auto-calculate Subjects &amp; Lectures on Cover</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input id="chk-cov-profile" type="checkbox" ${c.showProfileCard ? 'checked' : ''} class="rounded text-indigo-600" />
+                    <span>Show Student Progress Profile Card</span>
+                  </label>
+                </div>
+              `}
+            ` : ''}
+          </div>
+
+          <!-- PROMOTIONAL BANNER SECTION -->
+          <div class="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                <i data-lucide="megaphone" class="w-3.5 h-3.5"></i> Promotional Banner
+              </span>
+              <select id="sel-promo-place" class="px-2 py-1 text-[11px] font-semibold border border-amber-300 rounded-md bg-white">
+                <option value="none" ${p.placement === 'none' ? 'selected' : ''}>Off</option>
+                <option value="cover" ${p.placement === 'cover' ? 'selected' : ''}>On Cover Page</option>
+                <option value="back" ${p.placement === 'back' ? 'selected' : ''}>Dedicated Back Cover</option>
+                <option value="both" ${p.placement === 'both' ? 'selected' : ''}>Cover + Back Cover</option>
+              </select>
+            </div>
+
+            ${p.placement !== 'none' ? `
+              <div class="inline-flex rounded-lg bg-amber-100 p-0.5 text-[11px] font-bold w-full">
+                <button id="btn-promo-card" type="button" class="flex-1 py-1 rounded-md ${p.mode === 'card' ? 'bg-white text-amber-950 shadow-sm' : 'text-amber-800'}">Text Banner</button>
+                <button id="btn-promo-img" type="button" class="flex-1 py-1 rounded-md ${p.mode === 'image' ? 'bg-white text-amber-950 shadow-sm' : 'text-amber-800'}">Upload Banner Image</button>
+              </div>
+
+              ${p.mode === 'image' ? `
+                <div class="space-y-1.5">
+                  <input id="inp-promo-img" type="file" accept="image/*" class="text-xs w-full" />
+                  ${p.imageData ? `<button id="btn-rm-promo-img" type="button" class="text-[11px] text-rose-600 font-semibold">Remove Uploaded Banner</button>` : ''}
+                </div>
+              ` : `
+                <div class="space-y-2">
+                  <input id="inp-promo-badge" type="text" value="${esc(p.badge)}" placeholder="Badge (e.g. SPECIAL OFFER)" class="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg" />
+                  <input id="inp-promo-head" type="text" value="${esc(p.headline)}" placeholder="Banner Headline" class="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg" />
+                  <textarea id="inp-promo-sub" rows="2" placeholder="Banner details..." class="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg">${esc(p.subtext)}</textarea>
+                  <input id="inp-promo-cta" type="text" value="${esc(p.ctaText)}" placeholder="CTA / Coupon Code" class="w-full px-2.5 py-1.5 text-xs bg-white border border-amber-200 rounded-lg" />
+                </div>
+              `}
+            ` : ''}
+          </div>
+
+          <!-- EXTRA BOOKLET PAGES -->
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-2">
+            <div class="text-xs font-bold text-slate-900">Extra Booklet Tracker Sheets</div>
+            <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+              <span>Test Series &amp; Mock Score Log Page</span>
+              <input id="chk-extra-tests" type="checkbox" ${ex.includeTestSeries ? 'checked' : ''} class="rounded text-indigo-600" />
+            </label>
+            <label class="flex items-center justify-between text-xs text-slate-700 cursor-pointer">
+              <span>Magazines, Free Books &amp; Mentorship Page</span>
+              <input id="chk-extra-res" type="checkbox" ${ex.includeResources ? 'checked' : ''} class="rounded text-indigo-600" />
+            </label>
+          </div>
+        `;
+
+        // Bind Cover & Promo listeners
+        document.getElementById('chk-cover-enabled')?.addEventListener('change', e => { c.enabled = e.target.checked; persistState(); renderAll(); });
+        document.getElementById('sel-cover-tpl')?.addEventListener('change', e => { c.template = e.target.value; persistState(); renderAll(); });
+        document.getElementById('inp-cov-t1')?.addEventListener('input', e => { c.titleLine1 = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-cov-t2')?.addEventListener('input', e => { c.titleLine2 = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-cov-batch')?.addEventListener('input', e => { c.batchPill = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-cov-sub')?.addEventListener('input', e => { c.subtitle = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-cov-tag')?.addEventListener('input', e => { c.tagline = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('sel-logo-mode')?.addEventListener('change', e => { c.logoMode = e.target.value; persistState(); renderAll(); });
+        document.getElementById('inp-logo-text')?.addEventListener('input', e => { c.logoText = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('chk-cov-autostats')?.addEventListener('change', e => { c.autoStats = e.target.checked; persistState(); renderPreviewOnly(); });
+        document.getElementById('chk-cov-profile')?.addEventListener('change', e => { c.showProfileCard = e.target.checked; persistState(); renderPreviewOnly(); });
+
+        function bindImageUpload(inputId, setter) {
+          document.getElementById(inputId)?.addEventListener('change', e => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              setter(reader.result);
+              persistState();
+              renderAll();
+              showToast('Image uploaded!', 'success');
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+        bindImageUpload('inp-custom-cover-img', data => { c.customCoverImage = data; });
+        bindImageUpload('inp-logo-img', data => { c.logoImage = data; });
+        bindImageUpload('inp-promo-img', data => { p.imageData = data; });
+
+        document.getElementById('btn-rm-cover-img')?.addEventListener('click', () => { c.customCoverImage = ''; persistState(); renderAll(); });
+        document.getElementById('btn-rm-promo-img')?.addEventListener('click', () => { p.imageData = ''; persistState(); renderAll(); });
+
+        document.getElementById('sel-promo-place')?.addEventListener('change', e => { p.placement = e.target.value; persistState(); renderAll(); });
+        document.getElementById('btn-promo-card')?.addEventListener('click', () => { p.mode = 'card'; persistState(); renderAll(); });
+        document.getElementById('btn-promo-img')?.addEventListener('click', () => { p.mode = 'image'; persistState(); renderAll(); });
+        document.getElementById('inp-promo-badge')?.addEventListener('input', e => { p.badge = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-promo-head')?.addEventListener('input', e => { p.headline = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-promo-sub')?.addEventListener('input', e => { p.subtext = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-promo-cta')?.addEventListener('input', e => { p.ctaText = e.target.value; persistState(); renderPreviewOnly(); });
+
+        document.getElementById('chk-extra-tests')?.addEventListener('change', e => { ex.includeTestSeries = e.target.checked; persistState(); renderAll(); });
+        document.getElementById('chk-extra-res')?.addEventListener('change', e => { ex.includeResources = e.target.checked; persistState(); renderAll(); });
+      }
+
+      function renderLayoutTab(container) {
+        const l = state.layout;
+        const plan = computeBookletPlan();
+        const isMult4 = plan.totalPages % 4 === 0;
+
+        container.innerHTML = `
+          <!-- SMART PAGE-COUNT COMPACTION -->
+          <div class="p-3.5 bg-indigo-50/70 border border-indigo-200 rounded-xl space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
+                <i data-lucide="minimize-2" class="w-3.5 h-3.5"></i> Smart Page-Count Fit
+              </span>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${plan.status === 'tight-overflow' ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">
+                ${plan.totalPages} Pages
+              </span>
+            </div>
+
+            <div class="inline-flex rounded-lg bg-indigo-100 p-0.5 text-[11px] font-bold w-full">
+              <button id="btn-fit-auto" type="button" class="flex-1 py-1.5 rounded-md ${l.fitMode === 'auto' ? 'bg-white text-indigo-950 shadow-sm' : 'text-indigo-800'}">Auto Comfortable</button>
+              <button id="btn-fit-target" type="button" class="flex-1 py-1.5 rounded-md ${l.fitMode === 'target' ? 'bg-white text-indigo-950 shadow-sm' : 'text-indigo-800'}">Fit to Exact Pages</button>
+            </div>
+
+            ${l.fitMode === 'target' ? `
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <label class="text-xs font-semibold text-indigo-900">Target Total Pages:</label>
+                  <input id="inp-target-pages" type="number" min="2" max="100" value="${l.targetPages}" class="w-20 px-2.5 py-1 text-xs font-bold text-center border border-indigo-300 rounded-lg bg-white" />
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  ${[6, 8, 12, 16, 20, 24].map(n => `
+                    <button data-preset-p="${n}" type="button" class="preset-page-btn px-2.5 py-1 text-[11px] font-bold rounded-md border ${l.targetPages === n ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'}">${n}p</button>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <div class="p-2.5 bg-white rounded-lg border border-indigo-100 text-[11px] space-y-1">
+              <div class="flex justify-between"><span class="text-slate-500">Status:</span><span class="font-bold text-slate-800">${esc(plan.statusMessage)}</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Auto Font / Row Height:</span><span class="font-semibold text-slate-700">${plan.metrics.fontSize}pt / ${plan.metrics.rowH}mm</span></div>
+              <div class="flex justify-between"><span class="text-slate-500">Min Readable Pages:</span><span class="font-semibold text-slate-700">${plan.minPages} pages</span></div>
+            </div>
+
+            <label class="flex items-center justify-between text-xs font-semibold text-indigo-950 cursor-pointer pt-1">
+              <span>Start each subject on a new page</span>
+              <input id="chk-sub-break" type="checkbox" ${l.subjectPageBreak ? 'checked' : ''} class="rounded text-indigo-600" />
+            </label>
+            <label class="flex items-center justify-between text-xs font-semibold text-indigo-950 cursor-pointer">
+              <span>Pad to Multiple of 4 (Saddle-Stitch Booklet)</span>
+              <input id="chk-pad-4" type="checkbox" ${l.padToMultipleOf4 ? 'checked' : ''} class="rounded text-indigo-600" />
+            </label>
+            <div class="text-[11px] font-semibold ${isMult4 ? 'text-emerald-700' : 'text-amber-700'}">
+              ${isMult4 ? '✓ Exact multiple of 4 — ready for saddle-stitch booklet printing.' : `ℹ Currently ${plan.totalPages} pages (${4 - (plan.totalPages % 4)} page(s) short of a multiple of 4).`}
+            </div>
+          </div>
+
+          <!-- PRINT & BOOKLET MARGINS -->
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <div class="text-xs font-bold text-slate-900">Booklet Paper &amp; Binding Margins</div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Paper Size</label>
+              <select id="sel-paper-size" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white">
+                ${Object.keys(PAPER_SIZES).map(k => `<option value="${k}" ${l.paperSize === k ? 'selected' : ''}>${PAPER_SIZES[k].label}</option>`).join('')}
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1"><span>Binding Gutter</span><span>${l.marginInner}mm</span></div>
+                <input id="rng-m-inner" type="range" min="8" max="26" value="${l.marginInner}" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1"><span>Outer Margin</span><span>${l.marginOuter}mm</span></div>
+                <input id="rng-m-outer" type="range" min="6" max="20" value="${l.marginOuter}" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1"><span>Top Margin</span><span>${l.marginTop}mm</span></div>
+                <input id="rng-m-top" type="range" min="6" max="20" value="${l.marginTop}" class="w-full accent-indigo-600" />
+              </div>
+              <div>
+                <div class="flex justify-between text-[11px] font-semibold text-slate-600 mb-1"><span>Bottom Margin</span><span>${l.marginBottom}mm</span></div>
+                <input id="rng-m-bottom" type="range" min="8" max="20" value="${l.marginBottom}" class="w-full accent-indigo-600" />
+              </div>
+            </div>
+
+            <label class="flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer pt-1">
+              <span>Mirror Left/Right Binding Margins (Odd/Even)</span>
+              <input id="chk-mirror" type="checkbox" ${l.mirrorMargins ? 'checked' : ''} class="rounded text-indigo-600" />
+            </label>
+
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <label class="block text-[11px] font-semibold text-slate-500">Page Footer Text</label>
+              <input id="inp-footer-txt" type="text" value="${esc(state.footerLeftText)}" class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg" />
+              <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="chk-page-nums" type="checkbox" ${state.showPageNumbers ? 'checked' : ''} class="rounded text-indigo-600" />
+                <span>Show Page Numbers</span>
+              </label>
+            </div>
+          </div>
+        `;
+
+        document.getElementById('btn-fit-auto')?.addEventListener('click', () => { l.fitMode = 'auto'; persistState(); renderAll(); });
+        document.getElementById('btn-fit-target')?.addEventListener('click', () => { l.fitMode = 'target'; persistState(); renderAll(); });
+        document.getElementById('inp-target-pages')?.addEventListener('input', e => {
+          l.targetPages = Math.max(2, parseInt(e.target.value, 10) || 12);
+          persistState();
+          renderPreviewOnly();
+        });
+        container.querySelectorAll('.preset-page-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            l.targetPages = parseInt(btn.dataset.presetP, 10);
+            persistState();
+            renderAll();
+          });
+        });
+        document.getElementById('chk-sub-break')?.addEventListener('change', e => { l.subjectPageBreak = e.target.checked; persistState(); renderAll(); });
+        document.getElementById('chk-pad-4')?.addEventListener('change', e => { l.padToMultipleOf4 = e.target.checked; persistState(); renderAll(); });
+        document.getElementById('sel-paper-size')?.addEventListener('change', e => { l.paperSize = e.target.value; persistState(); renderAll(); });
+        document.getElementById('rng-m-inner')?.addEventListener('input', e => { l.marginInner = Number(e.target.value); persistState(); renderAll(); });
+        document.getElementById('rng-m-outer')?.addEventListener('input', e => { l.marginOuter = Number(e.target.value); persistState(); renderAll(); });
+        document.getElementById('rng-m-top')?.addEventListener('input', e => { l.marginTop = Number(e.target.value); persistState(); renderAll(); });
+        document.getElementById('rng-m-bottom')?.addEventListener('input', e => { l.marginBottom = Number(e.target.value); persistState(); renderAll(); });
+        document.getElementById('chk-mirror')?.addEventListener('change', e => { l.mirrorMargins = e.target.checked; persistState(); renderPreviewOnly(); });
+        document.getElementById('inp-footer-txt')?.addEventListener('input', e => { state.footerLeftText = e.target.value; persistState(); renderPreviewOnly(); });
+        document.getElementById('chk-page-nums')?.addEventListener('change', e => { state.showPageNumbers = e.target.checked; persistState(); renderPreviewOnly(); });
+      }
+
+      function renderStyleTab(container) {
+        const s = state.style;
+        container.innerHTML = `
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <div class="text-xs font-bold text-slate-900">Color Theme Presets</div>
+            <div class="grid grid-cols-2 gap-2">
+              ${COLOR_THEMES.map(t => `
+                <button data-theme-id="${t.id}" type="button" class="theme-btn p-2 rounded-xl border text-left flex items-center gap-2 transition ${s.themeId === t.id ? 'border-indigo-600 bg-indigo-50/50 ring-1 ring-indigo-600' : 'border-slate-200 hover:bg-slate-50'}">
+                  <div class="flex -space-x-1 shrink-0">
+                    <span class="w-4 h-4 rounded-full border border-white" style="background:${t.primary}"></span>
+                    <span class="w-4 h-4 rounded-full border border-white" style="background:${t.accent}"></span>
+                  </div>
+                  <span class="text-xs font-semibold text-slate-800 truncate">${t.name}</span>
+                </button>
+              `).join('')}
+            </div>
+
+            <div class="pt-2 border-t border-slate-100 grid grid-cols-2 gap-2.5">
+              <label class="flex items-center justify-between p-2 border border-slate-200 rounded-lg text-xs font-semibold">
+                <span>Primary Header</span>
+                <input id="clr-primary" type="color" value="${s.primary}" class="w-7 h-6 rounded cursor-pointer border-0" />
+              </label>
+              <label class="flex items-center justify-between p-2 border border-slate-200 rounded-lg text-xs font-semibold">
+                <span>Accent Color</span>
+                <input id="clr-accent" type="color" value="${s.accent}" class="w-7 h-6 rounded cursor-pointer border-0" />
+              </label>
+              <label class="flex items-center justify-between p-2 border border-slate-200 rounded-lg text-xs font-semibold">
+                <span>Cover Bg</span>
+                <input id="clr-cover" type="color" value="${s.coverBg}" class="w-7 h-6 rounded cursor-pointer border-0" />
+              </label>
+              <label class="flex items-center justify-between p-2 border border-slate-200 rounded-lg text-xs font-semibold">
+                <span>Header Tint</span>
+                <input id="clr-tint" type="color" value="${s.tint}" class="w-7 h-6 rounded cursor-pointer border-0" />
+              </label>
+            </div>
+          </div>
+
+          <div class="p-3.5 bg-white border border-slate-200 rounded-xl space-y-3">
+            <div class="text-xs font-bold text-slate-900">Typography &amp; Checkbox Style</div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Font Family</label>
+              <select id="sel-font" class="w-full px-2.5 py-2 text-xs border border-slate-300 rounded-lg bg-white">
+                ${FONT_OPTIONS.map(f => `<option value="${f.id}" ${s.fontFamily === f.id ? 'selected' : ''}>${f.label}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-500 mb-1">Checkbox Shape</label>
+              <div class="grid grid-cols-3 gap-1.5 text-xs font-semibold">
+                ${['square', 'rounded', 'circle'].map(sh => `
+                  <button data-chk-shape="${sh}" type="button" class="chk-shape-btn py-1.5 rounded-lg border capitalize ${s.checkboxStyle === sh ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200'}">${sh}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('.theme-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const t = COLOR_THEMES.find(x => x.id === btn.dataset.themeId);
+            if (!t) return;
+            s.themeId = t.id;
+            s.primary = t.primary;
+            s.accent = t.accent;
+            s.tint = t.tint;
+            s.border = t.border;
+            s.coverBg = t.coverBg;
+            persistState();
+            renderAll();
+          });
+        });
+
+        document.getElementById('clr-primary')?.addEventListener('input', e => { s.primary = e.target.value; s.themeId = 'custom'; persistState(); renderPreviewOnly(); });
+        document.getElementById('clr-accent')?.addEventListener('input', e => { s.accent = e.target.value; s.themeId = 'custom'; persistState(); renderPreviewOnly(); });
+        document.getElementById('clr-cover')?.addEventListener('input', e => { s.coverBg = e.target.value; s.themeId = 'custom'; persistState(); renderPreviewOnly(); });
+        document.getElementById('clr-tint')?.addEventListener('input', e => { s.tint = e.target.value; s.themeId = 'custom'; persistState(); renderPreviewOnly(); });
+        document.getElementById('sel-font')?.addEventListener('change', e => { s.fontFamily = e.target.value; persistState(); renderPreviewOnly(); });
+        container.querySelectorAll('.chk-shape-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            s.checkboxStyle = btn.dataset.chkShape;
+            persistState();
+            renderAll();
+          });
+        });
+      }
+
+      // ============================================================
+      // 8. LIVE PREVIEW RENDERER
+      // ============================================================
+      function renderPreviewOnly() {
+        const plan = computeBookletPlan();
+        const container = document.getElementById('preview-pages-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        // Update header badges
+        const pill = document.getElementById('header-page-pill');
+        if (pill) {
+          const mult4 = plan.totalPages % 4 === 0;
+          pill.textContent = `${plan.totalPages} Pages • ${state.layout.paperSize}${mult4 ? ' • Booklet ×4' : ''}`;
+          pill.className = mult4
+            ? 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200'
+            : 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        }
+        const fBadge = document.getElementById('preview-feasibility-badge');
+        if (fBadge) {
+          fBadge.textContent = `${plan.metrics.compactLevel} (${plan.metrics.fontSize}pt)`;
+        }
+        const zLabel = document.getElementById('zoom-label');
+        if (zLabel) zLabel.textContent = `${state.zoom}%`;
+
+        if (state.viewMode === 'spread') {
+          // Booklet spread: Page 1 alone (front cover), then pairs (2-3, 4-5, ...)
+          let idx = 0;
+          while (idx < plan.pages.length) {
+            const row = document.createElement('div');
+            row.className = 'sheet-spread-row';
+            if (idx === 0) {
+              row.appendChild(renderSinglePageElement(plan.pages[0], plan, false));
+              idx = 1;
+            } else {
+              row.appendChild(renderSinglePageElement(plan.pages[idx], plan, false));
+              if (idx + 1 < plan.pages.length) {
+                row.appendChild(renderSinglePageElement(plan.pages[idx + 1], plan, false));
+              }
+              idx += 2;
+            }
+            container.appendChild(row);
+          }
+        } else {
+          plan.pages.forEach(page => {
+            container.appendChild(renderSinglePageElement(page, plan, false));
+          });
+        }
+      }
+
+      function renderAll() {
+        renderEditorTab();
+        renderPreviewOnly();
+      }
+
+      // ============================================================
+      // 9. GLOBAL EVENT LISTENERS & INIT
+      // ============================================================
+      document.querySelectorAll('.editor-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          renderEditorTab();
+        });
+      });
+
+      document.getElementById('btn-download-pdf')?.addEventListener('click', downloadVectorPdf);
+      document.getElementById('btn-print-pdf')?.addEventListener('click', triggerBrowserPrint);
+
+      document.getElementById('btn-export-json')?.addEventListener('click', () => {
+        const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'progress-tracker-project.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast('Project JSON saved!', 'success');
+      });
+
+      document.getElementById('btn-import-json')?.addEventListener('click', () => {
+        document.getElementById('input-import-json')?.click();
+      });
+
+      document.getElementById('input-import-json')?.addEventListener('change', e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (!Array.isArray(parsed.subjects)) throw new Error('Invalid');
+            state = Object.assign(getDefaultState(), parsed);
+            persistState();
+            renderAll();
+            showToast('Project loaded successfully!', 'success');
+          } catch (err) {
+            showToast('Invalid project JSON file.', 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      // Preview toolbar controls
+      document.getElementById('view-single')?.addEventListener('click', () => {
+        state.viewMode = 'single';
+        document.getElementById('view-single').className = 'px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
+        document.getElementById('view-spread').className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900';
+        renderPreviewOnly();
+      });
+      document.getElementById('view-spread')?.addEventListener('click', () => {
+        state.viewMode = 'spread';
+        state.zoom = Math.min(state.zoom, 55);
+        document.getElementById('view-spread').className = 'px-2.5 py-1 rounded-md font-semibold bg-white text-slate-900 shadow-sm';
+        document.getElementById('view-single').className = 'px-2.5 py-1 rounded-md font-semibold text-slate-600 hover:text-slate-900';
+        renderPreviewOnly();
+      });
+      document.getElementById('toggle-guides')?.addEventListener('change', e => {
+        state.showGuides = e.target.checked;
+        renderPreviewOnly();
+      });
+      document.getElementById('zoom-in')?.addEventListener('click', () => {
+        state.zoom = Math.min(115, state.zoom + 10);
+        renderPreviewOnly();
+      });
+      document.getElementById('zoom-out')?.addEventListener('click', () => {
+        state.zoom = Math.max(35, state.zoom - 10);
+        renderPreviewOnly();
+      });
+
+      // Mobile view toggle
+      document.getElementById('mobile-tab-editor')?.addEventListener('click', () => {
+        document.getElementById('editor-pane').classList.remove('hidden');
+        document.getElementById('preview-pane').classList.add('hidden');
+        document.getElementById('mobile-tab-editor').className = 'flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-900 text-white';
+        document.getElementById('mobile-tab-preview').className = 'flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700';
+      });
+      document.getElementById('mobile-tab-preview')?.addEventListener('click', () => {
+        document.getElementById('editor-pane').classList.add('hidden');
+        document.getElementById('preview-pane').classList.remove('hidden');
+        document.getElementById('preview-pane').classList.add('flex');
+        document.getElementById('mobile-tab-preview').className = 'flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-900 text-white';
+        document.getElementById('mobile-tab-editor').className = 'flex-1 py-1.5 text-xs font-bold rounded-lg bg-slate-100 text-slate-700';
+        renderPreviewOnly();
+      });
+
+      // Modal controls
+      document.getElementById('modal-close')?.addEventListener('click', closeConfirmModal);
+      document.getElementById('modal-cancel')?.addEventListener('click', closeConfirmModal);
+      document.getElementById('modal-confirm')?.addEventListener('click', () => {
+        if (typeof modalCallback === 'function') modalCallback();
+        closeConfirmModal();
+      });
+
+      // Initial render
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
