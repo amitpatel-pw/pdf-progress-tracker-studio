@@ -1,0 +1,111 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><title>Progress Tracker Builder</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;700;800&family=Noto+Sans+Devanagari:wght@400;700&family=Poppins:wght@400;600;800&family=Roboto:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;font:13px system-ui,sans-serif;background:#e4e6ee;display:flex;height:100vh}
+.ui{width:370px;background:#fff;overflow:auto;padding:10px;border-right:1px solid #ccc}
+.pv{flex:1;overflow:auto;padding:14px;display:flex;flex-wrap:wrap;gap:14px;align-content:flex-start}
+.bar{position:sticky;top:-10px;background:#fff;padding:6px 0;z-index:9;border-bottom:2px solid #1a237e;margin-bottom:6px}.bar .dl{width:100%;font-size:15px;padding:10px;background:#1b8a3a;margin:0 0 4px}.bar .dl:disabled{opacity:.6}
+.tabs button{padding:6px 8px;border:0;background:#eee;cursor:pointer}.tabs button.on{background:#1a237e;color:#fff}
+label{display:block;margin:6px 0;font-weight:600;font-size:12px}label input:not([type=checkbox]),textarea,select{display:block;width:100%;padding:5px;font:inherit;margin-top:2px}
+.ck{display:flex;gap:6px;align-items:center}.btn{padding:7px 10px;background:#1a237e;color:#fff;border:0;border-radius:4px;cursor:pointer;margin:2px}
+.rep{background:#f3f6ff;border:1px solid #b8c4ff;padding:8px;border-radius:6px;line-height:1.5}
+.row{display:flex;gap:6px}.row>*{flex:1}
+/* pages */
+.pg{position:relative;width:210mm;height:297mm;background:#fff;display:flex;flex-direction:column;overflow:hidden;font-family:var(--f);flex:none;box-shadow:0 2px 8px #0003;color:#111}
+.hb{height:15mm;background:var(--p);color:#fff;padding:0 4mm;display:flex;flex-direction:column;justify-content:center;font-weight:800;font-size:13pt;border-bottom:1.2mm solid var(--a);overflow:hidden}
+.hb small{display:block;font-weight:400;font-size:7.5pt;opacity:.9}
+table{border-collapse:collapse;width:100%;table-layout:fixed}
+th{background:var(--p);color:#fff;font-size:7.5pt;border:.2mm solid #fff;height:20mm;padding:0}
+th.v{position:relative}th.v span{position:absolute;left:50%;top:50%;width:18mm;text-align:center;line-height:1.05;transform:translate(-50%,-50%) rotate(-90deg)}
+td{border:.2mm solid #aab1d0;font-size:var(--fz);padding:0 1.2mm;height:var(--h);line-height:1.1;overflow:hidden}
+tr.r:nth-child(even) td{background:#f8f9fe}td.ch{background:var(--l)!important;font-weight:700}td.s{white-space:nowrap;text-overflow:ellipsis}td.c,td.n{text-align:center;padding:0}
+.bx{display:inline-block;width:var(--bx);height:var(--bx);border:.3mm solid var(--p);border-radius:.7mm;vertical-align:middle}
+.ft{margin-top:auto;font-size:7pt;color:#555;display:flex;justify-content:space-between;padding-top:1.5mm}.fb{width:100%;height:10mm;object-fit:cover;margin-top:1mm}
+.cov{background:linear-gradient(#fff 55%,var(--l))}.cb{background:var(--p);color:#fff;padding:12mm 10mm;margin:-1px;text-align:center;border-bottom:2mm solid var(--a)}
+.cb b{display:inline-block;background:var(--a);color:#111;padding:1mm 4mm;border-radius:2mm;font-size:14pt}.cb h1{margin:6mm 0 1mm;font-size:34pt;letter-spacing:1px}.cb h2{margin:0;color:var(--a);font-size:26pt}.cb p{margin:3mm 0 0}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:4mm;margin:8mm 0}.st div{background:var(--l);border:.4mm solid var(--p);border-radius:3mm;padding:4mm;text-align:center}.st b{font-size:20pt;color:var(--p);display:block}.st span{font-size:8pt;font-weight:700}
+.pf{border:.4mm solid var(--p);border-radius:3mm;padding:3mm 5mm}.pf div{border-bottom:.3mm dotted #666;margin:5mm 0 0;font-size:9pt;height:7mm}.bn{width:100%;max-height:50mm;object-fit:cover;margin-top:4mm;border-radius:2mm}
+.nl{flex:1;background:repeating-linear-gradient(#fff 0 7.8mm,#aab1d0 7.8mm 8mm)}
+img.wm{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;pointer-events:none;object-fit:contain}
+@page{size:A4;margin:0}
+@media print{body{display:block;background:#fff;height:auto}.ui{display:none}.pv{display:block;padding:0;zoom:1!important}.pg{box-shadow:none;page-break-after:always}}
+</style></head><body>
+<div class="ui" id="ui"></div><div class="pv" id="pv"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const D=s=>s.split(',').map(x=>{const[n,c]=x.split(':');return Array.from({length:+c},(_,i)=>n+'\t'+(+c>1?n+' - '+(i+1):n)).join('\n')}).join('\n');
+const MATHS='Introduction:1,Number System:8,Simplification:3,HCF & LCM:2,Ratio and Proportion:8,Partnership:2,Age:2,Mixture:2,Mixture Alligation:2,Algebra:12,Quadratic Equations:2,Probability:3,Statistics:3,Trigonometry:10,Maximum & Minimum Value:2,Height & Distance:2,Geometry:12,Coordinate Geometry:3,Mensuration:11,Percentage:10,Profit and loss:9,Discount:2,Simple interest:4,Compound Interest:5,SI CI Installment:2,Time and Work:6,Pipe and Cistern:3,Train:3,Time Speed Distance:4,Boat and Stream:2,Average:6,Data Interpretation:2';
+const ENG='Introduction:1,Parts of Speech:1,Basics of Grammar:2,Noun:6,Pronoun:4,Adjective:4,Article:3,Verb Basics:1,Verb Advance:1,Subject and Verb Agreement:3,Tense:4,Voice:3,Adverb:2,Conjunction:2,Narration:3,Question Tag:2,Preposition:4,Para Jumble:2,Cloze Test:2,Reading Comprehension:2,Spotting Errors:1,Sentence Improvement:1,Practice Set:1,Introduction to Vocabulary:1,Synonyms:2,Idioms and Phrases:2,Antonyms:2,One Word Substitutions:2,Spellings:2,Mixed Vocabulary Practice:5,Homonyms and Homophones:2';
+const COMP='Basics:1,Generations:1,Brain Storming Session - 1:1,Types Of Computers:1,Computer Memory:1,Computer Threats Security:1,Brain Storming Session - 2:1,Ms Office:2,Brain Storming Session - 3:1,Input Output Devices:1,Computer Terminology:1,Storage Devices:1';
+const DEF={
+cover:{brand:'PW',title:'PROGRESS TRACKER',sub:'SAFAR 5.0',exam:'SSC CGL | CHSL FOUNDATION 2027',tag:'One Tick Closer to Your Dream Government Job',stats:'11|SUBJECT SHEETS\n668|SUB-TOPICS / LECTURES\n1,000|CGL + CHSL TESTS\nINFINITY|FEATURES INCLUDED',profile:'Name,Target Exam,Batch Start Date,Target Score',top:'',foot:'',logo:'',mode:'full'},
+st:{p:'#1a237e',a:'#f9a825',l:'#eef1fb',font:'Noto Sans',fs:9,mt:10,mb:10,mo:10,mi:16,rh:7,target:24,auto:true,pad4:true,info:false,wch:0,wtp:0,wsub:0,wcb:0,wmo:0.08,wms:120},
+cols:[['live','Live / Video'],['notes','Notes / PDF'],['dpp','DPP'],['inf','Infinite Practice'],['ct','Chapter Test'],['ta','Test Analysis'],['mm','Mind Map / Notes'],['fr','Final Rev.']].map(([id,label])=>({id,label,on:true})),
+subs:[{name:'MATHEMATICS',fac:'Ravinder Sir',time:'12:00 PM - 1:00 PM',off:[],text:D(MATHS)},{name:'ENGLISH',fac:'Bhragu Kulshrestha Sir',time:'10:00 AM - 11:00 AM',off:[],text:D(ENG)},{name:'COMPUTER',fac:"Bhagyashree Ma'am",time:'11:00 AM - 12:00 PM',off:[],text:D(COMP)}],
+extra:'MOCK TEST SCORE & ANALYSIS LOG | Date,Exam / Test Name,Raw Score,Percentile,Weak Topic,Analysis Done | 18\nMONTHLY MENTORSHIP LOG | Month / Date,Key Action Item / Target Set,Attended,Done | 12'};
+let S;try{S=JSON.parse(localStorage.getItem('trk')||'null')}catch(e){}S=S||DEF;S.st={...DEF.st,...S.st};S.cover={...DEF.cover,...S.cover};let tab=0,cur=0;
+const save=()=>{try{localStorage.setItem('trk',JSON.stringify(S))}catch(e){}};
+const get=k=>k.split('.').reduce((o,x)=>o?.[x],S),set=(k,v)=>{const p=k.split('.'),l=p.pop();p.reduce((o,x)=>o[x],S)[l]=v};
+function parse(t){const L=t.split('\n').filter(l=>l.trim()).map(l=>{const p=l.split(/\t|\s\|\s/).map(x=>x.trim());while(p.length>1&&!p[p.length-1])p.pop();return p});let hd=null;
+if(L.length&&L[0].every(x=>/^(chapter|topic|sub[\s-]?topic|lecture)(\s?name)?s?$/i.test(x)))hd=L.shift();
+const lv=Math.min(3,Math.max(1,...L.map(p=>p.length)));let ch='',o=[];
+L.forEach(p=>{let c='',tp='',s;if(lv==1)s=p[0];else{if(p.length>=3)[c,tp,s]=p;else if(p.length==2)[c,s]=p;else{s=p[0];c=ch||s}c=c||ch}ch=c;o.push({c,tp,s,i:o.length+1})});o.lv=lv;o.hd=hd;return o}
+function geo(){const a=297-S.st.mt-S.st.mb,f=9+(S.cover.foot?11:0);return{av:a-15-20-f,avL:a-15-8-f}}
+function plan(h){const g=geo(),per=Math.max(1,Math.floor(g.av/h)),L=[{t:'cov'}];
+S.subs.forEach(s=>{const r=parse(s.text);for(let i=0;i<r.length;i+=per)L.push({t:'sub',s,r:r.slice(i,i+per),n:r.length,k:i,tp:r.some(x=>x.tp),lv:r.lv,hd:r.hd,all:r})});
+const hl=Math.max(h,7),pl=Math.floor(g.avL/hl);
+S.extra.split('\n').forEach(l=>{const[a,b='',c='15']=l.split('|').map(x=>x.trim());if(!a)return;for(let n=+c||15;n>0;n-=pl)L.push({t:'log',a,cs:b.split(',').map(x=>x.trim()).filter(Boolean),n:Math.min(n,pl),hl})});return L}
+const fin=L=>S.st.pad4?Math.ceil(L.length/4)*4:L.length;
+const runs=(r,f)=>{const o={};for(let j=0;j<r.length;){let k=j;while(k<r.length&&f(r[k])==f(r[j]))k++;o[j]=k-j;j=k}return o};
+let WC=new Map();const cv=document.createElement('canvas').getContext('2d');
+function mw(t,b,fz){cv.font=`${b?700:400} ${fz*96/72}px '${S.st.font}',sans-serif`;return cv.measureText(t||'').width*25.4/96+3.5}
+function meas(p,fz){let m=WC.get(p.s);if(!m){const a=p.all,mx=(f,b)=>Math.max(0,...a.map(x=>mw(f(x),b,fz)));m={ch:Math.min(34,Math.max(16,mx(x=>x.c,1))),tp:Math.min(30,Math.max(16,mx(x=>x.tp,0))),sub:Math.max(25,mx(x=>x.s,0))};WC.set(p.s,m)}return m}
+function pageHTML(p,i,h,fz){const st=S.st,od=(i+1)%2,pad=`${st.mt}mm ${od?st.mo:st.mi}mm ${st.mb}mm ${od?st.mi:st.mo}mm`,c=S.cover;
+const ft=`<div class="ft"><span>${esc(c.sub)} — ${esc(c.title)}</span><span>Page ${i+1}</span></div>`+(c.foot?`<img class="fb" src="${c.foot}">`:'');
+const wm=p.t!='cov'&&c.logo?`<img class="wm" src="${c.logo}" style="width:${st.wms}mm;max-height:${st.wms}mm;opacity:${st.wmo}">`:'';
+const W=(b)=>`<section class="pg" style="padding:${pad}">${b}${wm}</section>`;
+if(p.t=='cov'){const full=c.mode!='prof',im=c.top?`<img src="${c.top}" style="flex:1;min-height:0;width:100%;object-fit:cover;display:block">`:`<div class="cb" style="flex:1;display:flex;flex-direction:column;justify-content:center"><b style="align-self:center">${esc(c.brand)}</b><h1>${esc(c.title)}</h1><h2>${esc(c.sub)}</h2><p><strong>${esc(c.exam)}</strong></p><p>${esc(c.tag)}</p></div>`;
+if(full)return`<section class="pg" style="padding:0">${im}</section>`;
+return W(`${im}<div class="pf" style="margin-top:5mm"><strong>STUDENT PROGRESS PROFILE</strong>${c.profile.split(',').map(x=>`<div>${esc(x.trim())}:</div>`).join('')}</div>`)}
+if(p.t=='note')return W(`<div class="hb">NOTES</div><div class="nl"></div>${ft}`);
+if(p.t=='log'){const cs=p.cs;return W(`<div class="hb">${esc(p.a)}</div><table><thead><tr><th style="width:8mm;height:8mm">#</th>${cs.map(x=>`<th style="height:8mm">${esc(x)}</th>`).join('')}</tr></thead>${Array.from({length:p.n},(_,j)=>`<tr class="r"><td class="n" style="height:${p.hl}mm">${j+1}</td>${cs.map(()=>'<td></td>').join('')}</tr>`).join('')}</table>${ft}`)}
+const s=p.s,cs=S.cols.filter(x=>x.on&&!(s.off||[]).includes(x.id)),nch=new Set(parse(s.text).map(x=>x.c)).size;
+const m=meas(p,fz),av=210-st.mi-st.mo,nc=cs.length,chw=p.lv==1?0:(+st.wch||m.ch),tpw=p.tp?(+st.wtp||m.tp):0,cbw=+st.wcb||Math.max(6.5,Math.min(14,nc?(av-7-chw-tpw-(+st.wsub||m.sub))/nc:14)),sbw=+st.wsub||Math.max(20,av-7-chw-tpw-cbw*nc),f1=x=>x.toFixed(1);
+const L1=p.lv==1,hd=p.hd||[],lb=[L1?(hd[0]||'Sub-Topic (Lecture)'):(hd[0]||'Chapter'),hd.length>2?hd[1]:'Topic',L1?'':(hd.length>1?hd[hd.length-1]:'Sub-Topic (Lecture)')];
+const rc=runs(p.r,x=>x.c),rt=runs(p.r,x=>x.c+'|'+x.tp);
+const rows=p.r.map((x,j)=>`<tr class="r"><td class="n">${x.i}</td>${L1?'':rc[j]?`<td class="ch" rowspan="${rc[j]}">${esc(x.c)}${p.k&&!j?' <small>(contd.)</small>':''}</td>`:''}${p.tp?(rt[j]?`<td rowspan="${rt[j]}">${esc(x.tp)}</td>`:''):''}<td class="s">${esc(x.s)}</td>${cs.map(()=>'<td class="c"><i class="bx"></i></td>').join('')}</tr>`).join('');
+return W(`<div class="hb">${esc(s.name)} PROGRESS TRACKER${st.info?`<small>Faculty: ${esc(s.fac)} | Timing: ${esc(s.time)} | ${L1?'':'Chapters: '+nch+' | '}Sub-Topics: ${p.n}</small>`:''}</div><table><colgroup><col style="width:7mm">${L1?'':`<col style="width:${f1(chw)}mm">`}${p.tp?`<col style="width:${f1(tpw)}mm">`:''}<col style="width:${f1(sbw)}mm">${cs.map(()=>`<col style="width:${f1(cbw)}mm">`).join('')}</colgroup><thead><tr><th>#</th>${L1?'':`<th>${esc(lb[0])}</th>`}${p.tp?`<th>${esc(lb[1])}</th>`:''}<th>${esc(L1?lb[0]:lb[2])}</th>${cs.map(x=>`<th class="v"><span>${esc(x.label)}</span></th>`).join('')}</tr></thead>${rows}</table>${ft}`)}
+function render(){WC=new Map();const st=S.st,r=document.documentElement.style;r.setProperty('--p',st.p);r.setProperty('--a',st.a);r.setProperty('--l',st.l);r.setProperty('--f',`'${st.font}','Noto Sans Devanagari',sans-serif`);
+let h=+st.rh,over=false;if(st.auto){for(h=+st.rh;h>=3.4;h=+(h-.1).toFixed(1))if(fin(plan(h))<=st.target)break;if(h<3.4){h=3.4;over=true}}
+const L=plan(h),n=fin(L),fz=Math.min(st.fs,h*1.55).toFixed(1);r.setProperty('--h',h+'mm');r.setProperty('--fz',fz+'pt');r.setProperty('--bx',Math.min(4,h*.62).toFixed(1)+'mm');
+while(L.length<n)L.push({t:'note'});
+$('#pv').innerHTML=L.map((p,i)=>pageHTML(p,i,h,fz)).join('');$('#pv').style.zoom=.5;
+const rep=$('#rep');if(rep){const pm=fin(plan(3.4)),per=Math.floor(geo().av/h),rows=S.subs.reduce((a,s)=>a+parse(s.text).length,0);
+const v=over?`❌ ${st.target} pages me nahi aayega. Minimum <b>${pm} pages</b> (3.4mm rows) chahiye — pages badhao, margin/columns/rows kam karo.`:h>=5.5?'✅ Aaram se tick ho jayega.':h>=4.5?'✅ Compact par readable.':'⚠️ Bahut tight — tick boxes chhote honge, print test karlo.';
+rep.innerHTML=`Total rows (subjects): <b>${rows}</b> | Final pages: <b>${n}</b> (content ${L.filter(p=>p.t!='note').length}, blank/notes ${L.filter(p=>p.t=='note').length})<br>Row height: <b>${h}mm</b> | Font: <b>${fz}pt</b> | Rows/page: <b>${per}</b><br>Minimum possible pages: <b>${pm}</b><br>${v}`}}
+const I=(k,l,t='text')=>`<label>${l}<input data-k="${k}" type="${t}" value="${esc(get(k))}"></label>`,T=(k,l,r=4)=>`<label>${l}<textarea data-k="${k}" rows="${r}">${esc(get(k))}</textarea></label>`,C=(k,l)=>`<label class="ck"><input data-k="${k}" type="checkbox" ${get(k)?'checked':''}>${l}</label>`;
+const IM=(k,l)=>`<label>${l}<input type="file" accept="image/*" data-img="${k}"></label>${S.cover[k]?`<button class="btn" onclick="S.cover.${k}='';save();ui();render()">Remove</button>`:''}`;
+function ui(){const T4=['Cover','Columns','Subjects','Layout'];let h=`<div class="bar"><button class="btn dl" id="dlb" onclick="dl()">⬇ Download PDF</button><div class="row"><select id="dq"><option value="2">Standard quality</option><option value="3" selected>High quality (print)</option></select><button class="btn" onclick="window.print()">🖨 Print / vector PDF</button></div><small id="dlm"></small></div><div class="tabs">${T4.map((x,i)=>`<button class="${i==tab?'on':''}" onclick="tab=${i};ui()">${x}</button>`).join('')}</div>`;
+if(tab==0)h+=`<label>Cover layout<select data-k="cover.mode"><option value="full" ${S.cover.mode!='prof'?'selected':''}>Poora page sirf image</option><option value="prof" ${S.cover.mode=='prof'?'selected':''}>Image upar + Student Progress Profile niche</option></select></label>`+IM('top','Cover image (full A4: 210 × 297mm; profile wale layout me thodi chhoti)')+I('cover.profile','Profile fields (sirf profile layout me, comma separated)')+'<small>Image na ho to text band dikhega: </small>'+I('cover.brand','Brand tag')+I('cover.title','Title')+I('cover.sub','Sub-title (batch)')+I('cover.exam','Exam line')+I('cover.tag','Tagline')+'<div class="row">'+I('st.p','Main','color')+I('st.a','Accent','color')+I('st.l','Light','color')+'</div>';
+if(tab==1)h+=S.cols.map((c,i)=>`<div class="row" style="align-items:center"><input type="checkbox" data-k="cols.${i}.on" ${c.on?'checked':''} style="flex:0 0 20px"><input data-k="cols.${i}.label" value="${esc(c.label)}"><button class="btn" style="flex:0 0 30px" onclick="S.cols.splice(${i},1);save();ui();render()">×</button></div>`).join('')+`<button class="btn" onclick="S.cols.push({id:'c'+Date.now(),label:'New Product',on:true});save();ui();render()">+ Add checkbox column</button><p>Tick = sabhi subjects me aayega. Subject-wise on/off "Subjects" tab me.</p>`;
+if(tab==2){const s=S.subs[cur],k='subs.'+cur;h+=`<select onchange="cur=+this.value;ui()">${S.subs.map((x,i)=>`<option value="${i}" ${i==cur?'selected':''}>${esc(x.name)}</option>`).join('')}</select><button class="btn" onclick="S.subs.push({name:'NEW SUBJECT',fac:'',time:'',off:[],text:''});cur=S.subs.length-1;save();ui();render()">+ Subject</button><button class="btn" onclick="if(cur>0){[S.subs[cur-1],S.subs[cur]]=[S.subs[cur],S.subs[cur-1]];cur--;save();ui();render()}">↑</button><button class="btn" onclick="if(S.subs.length>1&&confirm('Delete?')){S.subs.splice(cur,1);cur=0;save();ui();render()}">Delete</button>`+I(k+'.name','Subject name')+I(k+'.fac','Faculty')+I(k+'.time','Timing')+'<b>Is subject me columns:</b>'+S.cols.filter(c=>c.on).map(c=>`<label class="ck"><input type="checkbox" data-off="${cur}:${c.id}" ${(s.off||[]).includes(c.id)?'':'checked'}>${esc(c.label)}</label>`).join('')+T(k+'.text',`Rows — Chapter ⇥ Topic(optional) ⇥ Sub-topic. Excel se seedha paste karo, ya " | " lagake likho. Blank chapter = upar wala (merged cell)`,14)+`<small>${parse(s.text).length} rows</small>`}
+if(tab==3){h+=`<label>Font<select data-k="st.font">${['Noto Sans','Poppins','Roboto','Noto Sans Devanagari','Arial','Georgia'].map(f=>`<option ${f==S.st.font?'selected':''}>${f}</option>`).join('')}</select></label>`+I('st.fs','Max font (pt)','number')+'<div class="row">'+I('st.mt','Top mm','number')+I('st.mb','Bottom mm','number')+'</div><div class="row">'+I('st.mi','Inner/spine mm','number')+I('st.mo','Outer mm','number')+'</div>'+I('st.target','Target pages','number')+I('st.rh','Max row height mm (auto-fit isse neeche jayega)','number')+'<b>Table column widths (mm, 0 = auto: content ke hisaab se)</b><div class="row">'+I('st.wch','Chapter','number')+I('st.wtp','Topic','number')+'</div><div class="row">'+I('st.wsub','Sub-topic','number')+I('st.wcb','Checkbox col','number')+'</div>'+C('st.auto','Auto-fit rows to target pages')+C('st.pad4','Pad to multiple of 4 (booklet)')+C('st.info','Subject header me Faculty / Timing / Sub-topics line dikhao')+IM('foot','Promo banner (har page ke footer me)')+IM('logo','Logo watermark (cover chhodke sab pages)')+'<div class="row">'+I('st.wmo','Watermark opacity (0-1)','number')+I('st.wms','Watermark size mm','number')+'</div>'+T('extra','Extra log pages: Title | col1,col2 | rows',4)+`<div class="rep" id="rep"></div><button class="btn" onclick="window.print()">🖨 Print / Save as PDF</button><button class="btn" onclick="exp()">Export JSON</button><label>Import JSON<input type="file" accept=".json" onchange="imp(this)"></label><button class="btn" onclick="if(confirm(\'Reset?\')){S=JSON.parse(JSON.stringify(DEF));save();ui();render()}">Reset</button><p><small>Print dialog: Destination = Save as PDF · Paper A4 · Margins None · Background graphics ON.</small></p>`}
+$('#ui').innerHTML=h;render()}
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(k)set(k,t.type=='checkbox'?t.checked:t.type=='number'?+t.value:t.value);else if(t.dataset.off){const[i,id]=t.dataset.off.split(':'),s=S.subs[i];s.off=(s.off||[]).filter(x=>x!=id);if(!t.checked)s.off.push(id)}else return;save();render()});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.img&&t.files[0]){const f=new FileReader();f.onload=()=>{S.cover[t.dataset.img]=f.result;save();ui();render()};f.readAsDataURL(t.files[0])}});
+async function dl(){const b=$('#dlb'),q=$('#dq').value,say=t=>{const e=$('#dlm');if(e)e.textContent=t};
+if(!window.html2canvas||!window.jspdf){alert('PDF library load nahi hui — internet check karke page reload karo.');return}
+b.disabled=true;const host=document.createElement('div');host.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(host);
+try{await document.fonts.ready;const src=[...document.querySelectorAll('#pv .pg')],doc=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
+for(let i=0;i<src.length;i++){say(`Page ${i+1}/${src.length} ban raha hai…`);const c=src[i].cloneNode(true);c.style.boxShadow='none';host.innerHTML='';host.appendChild(c);await new Promise(r=>setTimeout(r,30));
+const cv=await html2canvas(c,{scale:+q,backgroundColor:'#fff',useCORS:true,logging:false});if(i)doc.addPage();doc.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297,undefined,'FAST')}
+doc.save((S.cover.sub+' '+S.cover.title).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_')+'.pdf');say('✅ Download ho gaya ('+src.length+' pages)')}
+catch(e){alert('PDF error: '+e.message);say('')}finally{host.remove();b.disabled=false}}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)]));a.download='tracker-config.json';a.click()}
+function imp(i){const f=new FileReader();f.onload=()=>{S=JSON.parse(f.result);save();ui();render()};f.readAsText(i.files[0])}
+ui();
+</script></body></html>
